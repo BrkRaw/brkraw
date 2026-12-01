@@ -121,10 +121,14 @@ def _tell(message: str) -> None:
 def autoset_path_from_paravision(args) -> None:
     """Set ``BRKRAW_PATH`` (and scan/reco defaults not set yet) from ParaVision when needed.
 
-    Applies only to commands whose ``path`` argument exists and is empty,
+    Applies only to commands whose ``path`` argument exists and is empty
+    (``None`` or an empty list/tuple, as for ``nargs='*'``),
     not to ``convert --batch``, and only when ``BRKRAW_PATH`` is not set.
     """
-    if not hasattr(args, "path") or args.path is not None:
+    if not hasattr(args, "path"):
+        return
+    path = args.path
+    if path is not None and not (isinstance(path, (list, tuple)) and len(path) == 0):
         return
     if getattr(args, "batch", False):
         return

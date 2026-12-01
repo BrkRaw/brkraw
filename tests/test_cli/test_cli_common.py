@@ -270,3 +270,27 @@ def test_prune_old_option_names_are_gone(old, tmp_path):
     study = make_synthetic_study(tmp_path / "study")
     with pytest.raises(SystemExit):
         main(["prune", str(study), "--spec", str(_prune_spec(tmp_path)), "-o", str(tmp_path / "o.zip")] + old)
+
+
+def test_autoset_treats_empty_list_path_as_no_path(monkeypatch, tmp_path):
+    import argparse
+
+    study = make_synthetic_study(tmp_path / "study")
+    for var in ("BRKRAW_PATH", "BRKRAW_SCAN_ID", "BRKRAW_RECO_ID"):
+        monkeypatch.delenv(var, raising=False)
+    _fake_ps(monkeypatch, _ps_line(study, 3, 1))
+    pvcmd.autoset_path_from_paravision(argparse.Namespace(path=[]))
+    assert os.environ["BRKRAW_PATH"] == str(study)
+    assert os.environ["BRKRAW_SCAN_ID"] == "3"
+    for var in ("BRKRAW_PATH", "BRKRAW_SCAN_ID", "BRKRAW_RECO_ID"):
+        monkeypatch.setenv(var, "")
+        monkeypatch.delenv(var)
+
+
+def test_autoset_keeps_non_empty_list_path(no_pvcmd_query, monkeypatch):
+    import argparse
+
+    monkeypatch.delenv("BRKRAW_PATH", raising=False)
+    pvcmd.autoset_path_from_paravision(argparse.Namespace(path=["/some/study"]))
+    pvcmd.autoset_path_from_paravision(argparse.Namespace(path="/some/study"))
+    assert "BRKRAW_PATH" not in os.environ

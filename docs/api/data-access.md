@@ -59,6 +59,51 @@ Note on hooks:
 
 ---
 
+## Truncated scans (`allow_partial`)
+
+A scan can be truncated, for example when an acquisition was stopped early and
+the `2dseq` file holds fewer frames than the scan parameters declare. By
+default BrkRaw is **strict** (`allow_partial=False`): reading such a scan
+raises an error rather than returning incomplete data.
+
+For inspection (for example in the viewer) you can opt in to a partial read.
+`get_dataobj` on a loaded scan (or `loader.get_dataobj`, which forwards keyword
+arguments) accepts `allow_partial`:
+
+```python
+data = scan.get_dataobj(1, allow_partial=True)   # same as helper.get_dataobj
+```
+
+`get_dataobj` returns only the array (a single ndarray, or a tuple with one
+array per slice pack). To learn how much of the scan is present, call the
+image resolver, whose result carries the counts:
+
+```python
+from brkraw.resolver import image as image_resolver
+
+info = image_resolver.resolve(scan, 1, allow_partial=True)
+info["frames_expected"], info["frames_available"]
+```
+
+When `allow_partial=True`:
+
+- A `2dseq` shorter than expected returns its **complete cycles (frames)**
+  only. A frame cut off in the middle is dropped, never padded or guessed.
+- The resolver result reports `frames_expected` (frames the parameters
+  declare) and `frames_available` (complete frames actually readable), so
+  callers can tell that the scan is truncated and by how much.
+- A file too short for even one whole cycle, or longer than expected, still
+  raises an error.
+- The dropped tail is not cached, and the scan's `image_info` stays strict, so
+  later plain reads of the same scan are unaffected.
+- The option is meant for viewing only. Nothing is written from a partial read.
+
+Conversion is unchanged: `scan.convert(...)`, `loader.convert(...)` and the
+`brkraw convert` command stay strict and still fail on a truncated scan. There
+is no `allow_partial` switch for conversion.
+
+---
+
 ## File access (parameter files and raw entries)
 
 Scan and reco objects are “dataset-backed” nodes that can open files relative to

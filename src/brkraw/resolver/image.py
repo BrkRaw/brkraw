@@ -34,6 +34,8 @@ class ResolvedImage(TypedDict):
     sliceorder_scheme: Optional[str]
     num_cycles: int
     time_per_cycle: Optional[float]
+    frames_expected: int
+    frames_available: int
 
 
 Z_AXIS_DESCRIPTORS = {'spatial', 'slice', 'without_slice'}
@@ -262,6 +264,7 @@ def _read_2dseq_data(
         cycle_index: Optional[int] = None,
         cycle_count: Optional[int] = None,
         total_cycles: Optional[int] = None,
+        allow_partial: bool = False,
     ) -> np.ndarray:
     """Read 2dseq into a Fortran-ordered NumPy array.
 
@@ -274,6 +277,10 @@ def _read_2dseq_data(
     Notes:
         This assumes cycles are stored contiguously by cycle in the 2dseq stream.
         BrkRaw treats the cycle axis as the LAST dimension of `shape`.
+
+    With `allow_partial` (full read only) a file shorter than expected returns
+    its complete cycles only (a partial last cycle is dropped); a file too short
+    for one cycle, or longer than expected, still raises ValueError.
     """
     itemsize = np.dtype(dtype).itemsize
 
@@ -295,6 +302,17 @@ def _read_2dseq_data(
                     raise ValueError(
                         f"2dseq size mismatch: expected {expected_size} bytes for shape {shape}, got {total}"
                     )
+        if len(raw) != expected_size and allow_partial:
+            cycles = int(total_cycles) if total_cycles else 1
+            if cycles > 1 and len(shape) > 1 and int(shape[-1]) == cycles:
+                bytes_per_cycle = int(np.prod(shape[:-1])) * itemsize
+            else:
+                cycles, bytes_per_cycle = 1, expected_size
+            whole = len(raw) // bytes_per_cycle if bytes_per_cycle else 0
+            if cycles > 1 and whole >= 1:
+                raw = raw[: whole * bytes_per_cycle]
+                shape = [*shape[:-1], whole]
+                expected_size = len(raw)
         if len(raw) != expected_size:
             raise ValueError(
                 f"2dseq size mismatch: expected {expected_size} bytes for shape {shape}, got {len(raw)}"
@@ -378,12 +396,17 @@ def resolve(
     load_data: bool = True,
     cycle_index: Optional[int] = None,
     cycle_count: Optional[int] = None,
+    allow_partial: bool = False,
 ) -> Optional[ResolvedImage]:
     """Load 2dseq as a NumPy array with associated metadata.
 
     Args:
         scan: Scan node containing the target reco.
         reco_id: Reco identifier to read (default: 1).
+        allow_partial: Default False (a size mismatch raises). True: a 2dseq
+            shorter than expected returns its complete cycles only; the result
+            carries frames_expected and frames_available. A longer file, or one
+            too short for one cycle, still raises.
 
     Returns:
         ImageResolveResult with:
@@ -413,6 +436,7 @@ def resolve(
     total_cycles, time_per_cycle = _normalize_cycle_info(shape_info['objs'].cycle)
 
     dataobj, shape_desc = None, None
+    frames_available = total_cycles
     if load_data:
         if total_cycles == 1:
             logger.debug(
@@ -436,9 +460,12 @@ def resolve(
                 cycle_index=cycle_index,
                 cycle_count=cycle_count,
                 total_cycles=total_cycles,
+                allow_partial=allow_partial,
             )
         except FileNotFoundError:
             return None
+        if allow_partial and cycle_index is None and total_cycles > 1:
+            frames_available = int(dataobj.shape[-1])
         dataobj, shape_desc = ensure_3d_spatial_data(dataobj, shape_info)
 
     result: ResolvedImage = {
@@ -452,6 +479,8 @@ def resolve(
         # cycle
         'num_cycles': total_cycles,
         'time_per_cycle': time_per_cycle,
+        'frames_expected': total_cycles,
+        'frames_available': frames_available,
     }
     return result
 
@@ -521,6 +550,8 @@ def resolve_frames(
         'sliceorder_scheme': shape_info['sliceorder_scheme'],
         'num_cycles': total_cycles,
         'time_per_cycle': time_per_cycle,
+        'frames_expected': total_cycles,
+        'frames_available': total_cycles,
     }
 
 

@@ -192,31 +192,45 @@ with the same rule as its own `-s`:
 
 ## Interface With ParaVision (pvcmd Auto-Detection)
 
-When running in a ParaVision environment, BrkRaw can auto-populate session
-defaults by querying ParaVision's active parameter space.
+When running on a ParaVision console, BrkRaw can pick the dataset that is open
+in ParaVision by querying `pvcmd`.
 
 Typical scenario:
 
 - After completing a scan, you select a protocol/scan in the ParaVision
-  *Experiments* view and the *method* panel is visible.
-- You open the ParaVision-provided terminal and run `brkraw`.
+  *Experiments* view.
+- You open the ParaVision-provided terminal and run a command such as
+  `brkraw info` without a path.
 
-If `pvcmd` is available and `ParxServer` is active, `brkraw` will use `pvcmd` to
-detect the current experiment path and scan context, and set these environment
-variables before processing CLI arguments:
+### When BrkRaw asks ParaVision
 
-- `BRKRAW_PATH`
-- `BRKRAW_SCAN_ID`
-- `BRKRAW_RECO_ID`
+BrkRaw queries `pvcmd` after the command line is parsed, and only when all of
+these hold:
 
-This lets you run commands without explicitly providing `path` and `--scan-id`,
-for example:
+- The command has a `path` argument and it is empty: either `None`, or an empty
+  list for an `nargs='*'` argument (for example `brkraw viewer` with no path).
+- `BRKRAW_PATH` is not set.
+- The command is not `convert --batch`.
+
+Commands that were given a path, `-h`, and `--version` never trigger a query.
+
+### What happens next
+
+- One open dataset: it is used and announced on stderr
+  (`Using the study open in ParaVision: <path> (scan <id>, reco <id>)`).
+- Several open datasets: in a terminal (stdin and stderr are both terminals),
+  BrkRaw lists them and asks you to choose a number. Pressing Enter skips the
+  choice, and an invalid answer is asked again, up to 3 tries in total.
+- Several open datasets without a terminal (script, pipe, scheduled job):
+  BrkRaw prints one warning and picks nothing; pass a path explicitly.
+
+When a dataset is chosen, BrkRaw sets `BRKRAW_PATH` and, if not already set,
+`BRKRAW_SCAN_ID` and `BRKRAW_RECO_ID`, so you can run:
 
 ```bash
 brkraw info
 brkraw convert --reco-id 1
 ```
 
-Internally, this uses `pvcmd` to query the active parameter space and extract a
-path like `<exp_path>/<scan_id>/pdata/<reco_id>` before `argparse` parses the
-command line.
+A missing `pvcmd`, a stopped ParaVision (`ParxServer` not running), or no open
+dataset never stops the command; it proceeds as if no query had been made.

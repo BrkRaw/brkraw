@@ -9,7 +9,7 @@ description = "Toolkit for loading Bruker Paravision datasets, mapping metadata,
 classifiers = [
     'Development Status :: 4 - Beta',
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Natural Language :: English",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -28,7 +28,7 @@ dependencies = [
     "importlib-resources>=5; python_version < '3.9'",
     "typing_extensions",
 ]
-license = {text = "GNLv3"}
+license = "GPL-3.0-or-later"
 maintainers = [
     {name = "SungHo Lee", email = 'shlee@unc.edu'}
 ]
@@ -89,5 +89,3 @@ sources = ["src"]
 artifacts = ["LICENSE"]
 
 [tool.pytest.ini_options]
-log_cli = true
-log_cli_level = "DEBUG"

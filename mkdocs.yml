@@ -92,4 +92,5 @@ nav:
       - Building hook packages: dev/hook-packages.md
       - Integration test plan (proposal): dev/roadmap.md
       - Documentation: dev/documentation.md
+      - Releasing: dev/releasing.md
       - Contributors: dev/contributors.md

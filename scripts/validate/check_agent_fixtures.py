@@ -36,7 +36,9 @@ from brkraw.apps.loader import info as info_resolver
 from brkraw.cli.main import main
 from brkraw.specs.context_map import load_context_map, plan_scan
 
-from agent_fixtures import find_approved_zips, parse_fixture_readme
+from agent_fixtures import APPROVED_MARKER, find_approved_zips, parse_fixture_readme
+
+_PENDING = APPROVED_MARKER + " pending"
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +61,7 @@ def _row(rel: str, sha: str, state: str) -> str:
 
 def test_parse_fixture_readme_reads_path_zip_hash_and_exact_approval():
     h = "A" * 64
-    text = "# t\n" + _HEADER + _row("pv5.1/a.zip", h, "승인") + _row("pv5.1/b.zip", h, "승인 대기")
+    text = "# t\n" + _HEADER + _row("pv5.1/a.zip", h, APPROVED_MARKER) + _row("pv5.1/b.zip", h, _PENDING)
     rows = parse_fixture_readme(text)
     assert rows == [
         {"path": "pv5.1/a.zip", "sha256": "a" * 64, "approved": True},
@@ -78,11 +80,11 @@ def test_find_approved_zips_uses_only_approved_rows_with_matching_hash(tmp_path)
     for p in (ok, bad, wait, other):
         p.write_bytes(p.name.encode())
     text = _HEADER
-    text += _row("pv5.1/ok.zip", _sha(ok), "승인")
-    text += _row("pv5.1/bad.zip", "0" * 64, "승인")
-    text += _row("pv5.1/wait.zip", _sha(wait), "승인 대기")
-    text += _row("pv5.1/missing.zip", "1" * 64, "승인")
-    text += _row("pv6/other.zip", _sha(other), "승인")
+    text += _row("pv5.1/ok.zip", _sha(ok), APPROVED_MARKER)
+    text += _row("pv5.1/bad.zip", "0" * 64, APPROVED_MARKER)
+    text += _row("pv5.1/wait.zip", _sha(wait), _PENDING)
+    text += _row("pv5.1/missing.zip", "1" * 64, APPROVED_MARKER)
+    text += _row("pv6/other.zip", _sha(other), APPROVED_MARKER)
     (folder / "README.md").write_text(text, encoding="utf-8")
 
     found, reasons = find_approved_zips(folder, "pv5.1")

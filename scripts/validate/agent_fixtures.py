@@ -2,7 +2,7 @@
 
 The folder lives next to the repository checkout (``<checkout>/../agent-fixtures``)
 and is not part of any Git repository. Its README holds a provenance table;
-only rows whose last cell is exactly ``승인`` and whose zip SHA-256 matches
+only rows whose last cell is exactly an approval marker (the legacy marker or ``Approved``) and whose zip SHA-256 matches
 are used. Set ``BRKRAW_AGENT_FIXTURES`` to use another folder. The automatic
 test suite in ``tests/`` never reads this folder; only the manual checks do
 (``check_agent_fixtures.py``), and they stop with a message when it is missing.
@@ -18,6 +18,10 @@ from typing import Dict, List, Optional, Tuple, Union
 ENV_AGENT_FIXTURES = "BRKRAW_AGENT_FIXTURES"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+# Approval marker as written in existing fixture READMEs (Korean word), kept as an escape.
+APPROVED_MARKER = "\uc2b9\uc778"
+APPROVED_MARKERS = (APPROVED_MARKER, "Approved")
+
 _PATH = re.compile(r"`([^`]+)`")
 _SHA = re.compile(r"sha256\s+`([0-9a-fA-F]{64})`")
 
@@ -28,7 +32,7 @@ def parse_fixture_readme(text: str) -> List[Dict[str, Union[str, bool, None]]]:
     A file row is a line that starts with a pipe, a space and a backquote.
     ``path`` is the first backquoted text of the first cell, ``sha256`` the
     zip hash written as ``sha256 `<64 hex>``` in the first cell (lowercase,
-    or None), ``approved`` is True only when the last cell is exactly ``승인``.
+    or None), ``approved`` is True only when the last cell is exactly an approval marker.
     """
     rows: List[Dict[str, Union[str, bool, None]]] = []
     for line in text.splitlines():
@@ -48,7 +52,7 @@ def parse_fixture_readme(text: str) -> List[Dict[str, Union[str, bool, None]]]:
             {
                 "path": path_match.group(1),
                 "sha256": sha_match.group(1).lower() if sha_match else None,
-                "approved": cells[-1].strip() == "승인",
+                "approved": cells[-1].strip() in APPROVED_MARKERS,
             }
         )
     return rows

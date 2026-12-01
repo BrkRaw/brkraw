@@ -26,7 +26,7 @@ jobs:
       - name: Deploy to brkraw.github.io
         uses: peaceiris/actions-gh-pages@v4
         with:
-          personal_token: ${{ secrets.BRKRAW_GH_PAGES_TOKEN }}
+          deploy_key: ${{ secrets.BRKRAW_GH_PAGES_DEPLOY_KEY }}
           external_repository: BrkRaw/brkraw.github.io
           publish_branch: main
           publish_dir: site
