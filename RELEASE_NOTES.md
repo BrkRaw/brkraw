@@ -1,16 +1,19 @@
-# Release v0.6.1rc2
+# Release v0.6.1rc3
 
-Date: 2026-10-12
+Date: 2026-11-30
 Changes since 0.5.7
 
-This is the second release candidate of 0.6.1 and the first 0.6 release
+This is the third release candidate of 0.6.1 and the first 0.6 release
 published from BrkRaw/brkraw. It is a pre-release: a GitHub pre-release and a
-package on TestPyPI, not on PyPI. 0.6.1rc1 was tagged only on the development
-fork, where it was used with real data. There is no 0.6.0 release.
+package on TestPyPI (published from main), not on PyPI. 0.6.1rc1 was tagged
+only on the development fork, where it was used with real data. There is no
+0.6.0 release.
 
-- "Changes since 0.6.1rc1" below is new in this candidate: NIfTI output
-  options now reach a converter hook's `convert`, and the checks on real data
-  moved out of the test suite.
+- "Changes since 0.6.1rc2" below is new in this candidate: the test suite was
+  cleaned up, and releases are now made from main only.
+- "Changes since 0.6.1rc1" is earlier history: NIfTI output options now reach
+  a converter hook's `convert`, and the checks on real data moved out of the
+  test suite.
 - "Changes since 0.6.0rc2 (0.6.1, for fork testers)" is what 0.6.1 adds to
   0.6.0: frames read from `2dseq` without reading the whole file, a fix for
   `cycle_index`, a cache size warning, and faster file opening.
@@ -124,7 +127,7 @@ Foot_Left, Foot_Right). Scanner space: 4 poses (Foot_Left, Foot_Right for Biped
 and Quadruped). With a pose or subject-type override: 12 poses. Convert again
 before comparing or combining with 0.5.7 outputs.
 
-## Unreleased
+## Changes since 0.6.1rc2
 
 - **Release tools (maintainers).** `scripts/release_prep.py` keeps the
   hand-written release notes: it changes only their first heading and date and
@@ -137,6 +140,12 @@ before comparing or combining with 0.5.7 outputs.
   final release also starts the documentation deployment. See "Development
   workflow" and "Release and publishing" in
   [Contributing](docs/dev/contributing.md).
+- **Test suite cleanup (tests only).** Clearer test names, merged duplicate
+  tests, and new coverage for the cli, resolver and specs packages. There is
+  no behaviour change.
+- **Releases run only from main.** A prerelease goes to TestPyPI first; the
+  final release goes to PyPI later, also from main
+  (`scripts/check_release_ref.py` in the release and publish workflows).
 
 ## Changes since 0.6.1rc1
 

@@ -9,7 +9,7 @@
   background-color: var(--md-primary-fg-color) !important;
 }
 
-/* (선택) 배경 바꾸면 글자색/아이콘 대비도 같이 */
+/* (optional) if you change the background, adjust text/icon contrast too */
 .md-nav__source,
 .md-nav__source a,
 .md-nav__source .md-source__repository,
@@ -52,7 +52,7 @@ figure figcaption code {
   animation: fadeUp 2s ease forwards;
 }
 
-/* motion 줄이기 선호하는 사용자 배려 */
+/* respect users who prefer reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .md-typeset figure {
     animation: none;

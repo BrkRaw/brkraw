@@ -16,6 +16,10 @@ What it changes (and nothing else):
 It runs no Git command and uses no network. Every check runs before the
 first file is written, so a refused run leaves the tree unchanged.
 ``--dry-run`` prints the changes as a diff and writes nothing.
+
+After the version files it also refreshes ``docs/dev/contributors.md`` with
+``scripts/update_contributors.py`` (local git history, no network);
+``--skip-contributors`` leaves that page alone.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import datetime as dt
 import difflib
 import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -37,6 +42,7 @@ CITATION_REL = "CITATION.cff"
 PYPROJECT_REL = "pyproject.toml"
 DOCS_INDEX_REL = "docs/index.md"
 NOTES_REL = "RELEASE_NOTES.md"
+CONTRIBUTORS_REL = "docs/dev/contributors.md"
 
 # brkraw versions: X.Y.Z or X.Y.Z{a,b,rc}N, no leading "v" (tags use the same text).
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?$")
@@ -222,11 +228,20 @@ def plan_release(
 
 def main(argv: Optional[List[str]] = None, root: Optional[Path] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--version", required=True, help="Release version, e.g. 0.6.1 or 0.6.1rc3 (no leading v)")
+    parser.add_argument("version_pos", nargs="?", metavar="VERSION", help="Release version, e.g. 0.6.1 or 0.6.1rc3 (no leading v)")
+    parser.add_argument("--version", dest="version_opt", default=None, help="Same as the positional VERSION")
     parser.add_argument("--date", default=None, help="Date for the release notes (default: today, YYYY-MM-DD)")
     parser.add_argument("--skip-docs-index", action="store_true", help="Leave docs/index.md unchanged")
+    parser.add_argument(
+        "--skip-contributors", action="store_true", help="Do not refresh docs/dev/contributors.md"
+    )
     parser.add_argument("--dry-run", action="store_true", help="Print the changes as a diff; write nothing")
     args = parser.parse_args(argv)
+    if args.version_pos and args.version_opt and args.version_pos != args.version_opt:
+        parser.error("VERSION and --version differ")
+    args.version = args.version_pos or args.version_opt
+    if not args.version:
+        parser.error("a version is required (positional VERSION or --version)")
     root = root or REPO_ROOT
     date = args.date or dt.date.today().isoformat()
     if not re.match(r"^\d{4}-\d{2}-\d{2}$", date):
@@ -255,6 +270,8 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None) -> int:
                     n=0,
                 )
             )
+        if not args.skip_contributors:
+            print(f"[dry-run] would refresh {CONTRIBUTORS_REL} with scripts/update_contributors.py")
         return 0
 
     for rel, (_old_text, new_text) in changes.items():
@@ -262,6 +279,16 @@ def main(argv: Optional[List[str]] = None, root: Optional[Path] = None) -> int:
     print(f"{previous} -> {args.version}")
     for rel in changes:
         print(f"Updated {rel}")
+    if not args.skip_contributors:
+        cmd = [
+            sys.executable, str(root / "scripts" / "update_contributors.py"),
+            "--source", "git", "--output", str(root / CONTRIBUTORS_REL),
+        ]
+        result = subprocess.run(cmd, cwd=str(root), check=False)
+        if result.returncode != 0:
+            print(f"error: contributor refresh failed ({result.returncode}).", file=sys.stderr)
+            return 1
+        print(f"Updated {CONTRIBUTORS_REL}")
     return 0
 
 

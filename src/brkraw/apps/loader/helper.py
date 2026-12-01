@@ -869,6 +869,9 @@ def get_dataobj(
         frames: Frames to keep, numpy rules: an int picks one frame and removes
             the axis, a list keeps the axis in that order, ``"start:stop[:step]"``
             is a Python slice. Applied to each slice pack.
+        allow_partial: Default False (a 2dseq of the wrong size raises). True: a
+            short 2dseq returns its complete cycles only; the dropped tail is not
+            cached, and the scan's image_info is left strict.
         cycle_index, cycle_count: Legacy (0.5) cycle block read on the last axis;
             deprecated, removed in 0.7.0 (use ``axis="cycle", frames="a:b"``).
 
@@ -922,9 +925,11 @@ def get_dataobj(
             cycle_count = None
             cycle_args_requested = False
 
+    allow_partial = bool(kwargs.get('allow_partial', False))
     partial = None
     if (
         frames is not None
+        and not allow_partial
         and image_resolver.PARTIAL_READ
         and not cycle_args_requested
         and image_info.get("dataobj") is None
@@ -941,8 +946,9 @@ def get_dataobj(
             load_data=True,
             cycle_index=cycle_index,
             cycle_count=cycle_count,
+            allow_partial=allow_partial,
         )
-        if not cycle_args_requested:
+        if not cycle_args_requested and not allow_partial:
             # A legacy cycle block is returned to this caller only; keeping it
             # would make later plain get_dataobj() calls return the block.
             self.image_info[resolved_reco_id] = image_info

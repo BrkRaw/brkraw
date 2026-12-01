@@ -292,6 +292,38 @@ def test_release_prep_dry_run_writes_nothing(sandbox: Sandbox) -> None:
     assert f"+# Release v{NEW_RC}" in result.stdout
 
 
+def test_release_prep_dry_run_announces_contributor_refresh(sandbox: Sandbox) -> None:
+    before = sandbox.snapshot()
+    result = sandbox.run("release_prep.py", "--version", NEW_RC, "--dry-run")
+    assert result.returncode == 0, result.stderr
+    assert "[dry-run] would refresh docs/dev/contributors.md" in result.stdout
+    assert sandbox.snapshot() == before
+
+
+def test_release_prep_dry_run_skip_contributors_is_silent_about_them(sandbox: Sandbox) -> None:
+    result = sandbox.run("release_prep.py", "--version", NEW_RC, "--dry-run", "--skip-contributors")
+    assert result.returncode == 0, result.stderr
+    assert "contributors.md" not in result.stdout
+
+
+def test_release_prep_refreshes_contributors_page(sandbox: Sandbox) -> None:
+    result = sandbox.run("release_prep.py", "--version", NEW_RC, "--date", "2030-01-02")
+    assert result.returncode == 0, result.stderr
+    assert "Updated docs/dev/contributors.md" in result.stdout
+    page = (sandbox.root / "docs/dev/contributors.md").read_text(encoding="utf-8")
+    assert "auto-generated from local git history" in page
+    assert "Release Test" in page
+
+
+def test_release_prep_skip_contributors_leaves_page_alone(sandbox: Sandbox) -> None:
+    page = sandbox.root / "docs/dev/contributors.md"
+    before = page.read_bytes()
+    result = sandbox.run("release_prep.py", "--version", NEW_RC, "--date", "2030-01-02", "--skip-contributors")
+    assert result.returncode == 0, result.stderr
+    assert page.read_bytes() == before
+    assert "Updated docs/dev/contributors.md" not in result.stdout
+
+
 @pytest.mark.parametrize("bad", ["v9.9.9", "9.9", "9.9.9-rc1", "9.9.9.post1", "CURRENT"])
 def test_release_prep_refuses_bad_version_and_writes_nothing(sandbox: Sandbox, bad: str) -> None:
     if bad == "CURRENT":
@@ -326,10 +358,19 @@ def test_release_prep_refuses_damaged_inputs_and_writes_nothing(sandbox: Sandbox
 
 
 def test_release_prep_runs_no_git(sandbox: Sandbox) -> None:
-    result = sandbox.run("release_prep.py", "--version", NEW_RC)
+    result = sandbox.run("release_prep.py", "--version", NEW_RC, "--skip-contributors")
     assert result.returncode == 0, result.stderr
     assert sandbox.calls("git") == []
     assert sandbox.calls("gh") == []
+
+
+def test_release_prep_contributor_refresh_reads_git_shortlog_only(sandbox: Sandbox) -> None:
+    result = sandbox.run("release_prep.py", "--version", NEW_RC)
+    assert result.returncode == 0, result.stderr
+    assert sandbox.calls("gh") == []
+    used = set(sandbox.git_subcommands())
+    assert "shortlog" in used, used
+    assert used <= {"shortlog"}, used
 
 
 # --- release_pr.py -----------------------------------------------------------
@@ -520,8 +561,10 @@ def test_final_release_starts_docs_deployment() -> None:
 
 def test_ci_runs_when_scripts_change() -> None:
     triggers = _workflow("ci.yml")["on"]
-    for event in ("push", "pull_request"):
-        assert "scripts/**" in triggers[event]["paths"]
+    assert triggers["push"]["branches"] == ["main", "import/**"]
+    assert "paths" not in triggers["push"]
+    # pull_request is unfiltered: every PR runs CI, scripts changes included.
+    assert not (triggers["pull_request"] or {}).get("paths")
 
 
 def _tasks() -> list:

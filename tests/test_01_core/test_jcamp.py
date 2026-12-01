@@ -234,7 +234,7 @@ def test_parse_jcamp_from_file_like_stringio():
     buf = io.StringIO("##TITLE=Buf\n##$Val=2\n")
     res = p.parse_jcamp(buf)
     assert res["params"]["$Val"]["data"] == 2
-    # 원본 스트림 위치는 복원되어야 함
+    # the original stream position must be restored
     assert buf.tell() == 0
 
 
