@@ -1,19 +1,27 @@
-# Release v0.6.1
+# Release v0.6.1rc4
 
 Date: 2026-12-04
 
-This is the final 0.6.1 release. The code is the same as 0.6.1rc3: there is no
-change under `src/` since that candidate. It is the first 0.6 release
-published on PyPI.
+This is the fourth release candidate of 0.6.1. It is a pre-release: a GitHub
+pre-release and a package on TestPyPI, not on PyPI.
 
 ## Changes since 0.6.1rc3
 
-- Release branch model: a release is now prepared on a branch named
+- Sidecar JSON omits fields whose value is None.
+- `brkraw info` reads the echo time (TE) from `ACQ_echo_time`, not
+  `PVM_EchoTime`. On ParaVision 360, `PVM_EchoTime` holds the echo spacing,
+  not the echo time.
+- Release branch model: a release is prepared on a branch named
   `release/X.Y.Z`. Prereleases are tags on that branch, and the final tag is
   made on it too. `scripts/check_release_ref.py` and the release workflows
   accept a tag on the release branch of the tag's version. After the publish,
   the branch is merged to main and deleted. See `docs/dev/releasing.md` and
   `CONTRIBUTING.md`.
+- Main-final-only guards: prerelease tags (a/b/rc) are accepted only on
+  `release/X.Y.Z` and never on main. A final tag is accepted on
+  `release/X.Y.Z` or main. Pull requests into main fail the new
+  `main-final-only` CI check when the version is a prerelease. A
+  squash-merged release PR also tags.
 
 ## Moving from 0.5.x
 

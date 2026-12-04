@@ -27,6 +27,7 @@ from brkraw.core import config as config_core
 from brkraw.core import layout as layout_core
 from brkraw.resolver import nifti as nifti_resolver
 from brkraw.specs import context_map as context_map_core
+from brkraw.specs.remapper import drop_none
 from brkraw.specs.context_map import output as cm_output
 from brkraw.resolver.nifti import XYZUNIT, TUNIT, Nifti1HeaderContents
 from brkraw.resolver.affine import SubjectPose, SubjectType
@@ -1265,7 +1266,7 @@ def _write_sidecar(path: Path, meta: Any) -> None:
     sidecar = path.with_suffix(".json")
     if path.name.endswith(".nii.gz"):
         sidecar = path.with_name(path.name[:-7] + ".json")
-    payload = _to_json_safe(meta or {})
+    payload = drop_none(_to_json_safe(meta or {}))
     sidecar.write_text(json.dumps(payload, indent=2, sort_keys=False), encoding="utf-8")
     logger.info("Wrote sidecar: %s", sidecar)
 

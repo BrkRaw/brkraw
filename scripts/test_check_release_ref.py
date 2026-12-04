@@ -58,14 +58,14 @@ def test_final_on_release_branch_with_prerelease(repo):
     assert ok, msg
 
 
-def test_tag_on_neither_refused_names_both(repo):
+def test_prerelease_off_release_refused_names_release_ref(repo):
     make_ref(repo, "refs/remotes/origin/main", "main")
     run(repo, "checkout", "-b", "other")
     commit(repo, "x")
     run(repo, "tag", "0.5.0b1")
     make_ref(repo, "refs/remotes/origin/release/0.5.0", "main")
     ok, msg = crr.check("0.5.0b1", "origin/main", True)
-    assert not ok and "origin/main" in msg and "origin/release/0.5.0" in msg
+    assert not ok and "origin/release/0.5.0" in msg
 
 
 def test_wrong_release_branch_refused(repo):
@@ -78,8 +78,17 @@ def test_wrong_release_branch_refused(repo):
     assert not ok
 
 
-def test_tag_on_main_accepted(repo):
+def test_prerelease_on_main_refused(repo):
     run(repo, "tag", "0.5.0b1")
     make_ref(repo, "refs/remotes/origin/main", "main")
     ok, msg = crr.check("0.5.0b1", "origin/main", True)
+    assert not ok and "main keeps only final" in msg
+
+
+def test_final_on_main_accepted(repo):
+    run(repo, "tag", "0.5.0b1")
+    commit(repo, "b")
+    run(repo, "tag", "0.5.0")
+    make_ref(repo, "refs/remotes/origin/main", "main")
+    ok, msg = crr.check("0.5.0", "origin/main", True)
     assert ok and "origin/main" in msg

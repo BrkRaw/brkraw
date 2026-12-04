@@ -46,6 +46,23 @@ on the main ref. `--release-ref-prefix` changes the default prefix
 it was deleted), only `main` is checked. `release_on_merge.yml` also runs on
 pushes to `release/**` and tags the tip of the pushed branch.
 
+## Main keeps only final releases
+
+`main` holds the last final release. New work goes to `release/X.Y.Z`.
+Prereleases (`aN`, `bN`, `rcN`) are tags on `release/X.Y.Z` and never reach
+`main`. After the final `X.Y.Z` is tagged, the release branch is merged to
+`main` by pull request and deleted.
+
+- `scripts/check_release_ref.py` accepts a prerelease tag only when its commit
+  is on `origin/release/X.Y.Z`; on `main` it is refused. A final tag is
+  accepted on the release branch or on the main ref.
+- The CI job `main-final-only` runs on pull requests with base `main` and runs
+  `scripts/check_main_version.py`. It fails when the package version is a
+  prerelease, so a prerelease version cannot be merged to `main`.
+- `release_on_merge.yml` finds the pull request of every pushed commit through
+  the API, so a squash merge also tags (with the `release` label rule). On
+  `main` it never tags a prerelease version.
+
 ## TestPyPI and PyPI
 
 | Release kind | Example tag | Target | GitHub environment |
