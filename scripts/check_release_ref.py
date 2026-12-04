@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Refuse a release unless the tag is on main or release/X.Y.Z (and a final one follows a TestPyPI prerelease).
+"""Refuse a release unless the tag is on the right branch (and a final one follows a TestPyPI prerelease).
 
-Only code on main or on the tag's release branch is released. A final version X.Y.Z needs an earlier
+Main keeps only finals: a prerelease tag must be on origin/release/X.Y.Z, never on main; a final tag may be
+on origin/release/X.Y.Z or on main. A final version X.Y.Z needs an earlier
 prerelease tag X.Y.Z(a|b|rc)N on that history that is also listed on TestPyPI.
 Standard library only, Python 3.9+.
 """
@@ -58,13 +59,23 @@ def check(tag, main_ref, skip_testpypi, project=None, release_ref_prefix="origin
     base = BASE_RE.match(tag)
     release_ref = f"{release_ref_prefix}{base.group(1)}" if base else None
     matched = None
-    if ref_exists(main_ref) and is_ancestor(ref, main_ref):
-        matched = main_ref
-    elif release_ref and ref_exists(release_ref) and is_ancestor(ref, release_ref):
+    on_release = bool(release_ref and ref_exists(release_ref) and is_ancestor(ref, release_ref))
+    on_main = ref_exists(main_ref) and is_ancestor(ref, main_ref)
+    if PRE_RE.match(tag):
+        if not on_release:
+            if on_main:
+                return False, (f"prerelease {tag} is on {main_ref}; main keeps only final releases, "
+                               f"prereleases are tagged on {release_ref}")
+            return False, f"prerelease {tag} is not on {release_ref}; prereleases come only from release/X.Y.Z"
         matched = release_ref
+    else:
+        if on_main:
+            matched = main_ref
+        elif on_release:
+            matched = release_ref
     if matched is None:
-        tried = main_ref + (f" and {release_ref}" if release_ref else "")
-        return False, f"tag {tag} is on neither {tried}; releases come only from main or release/X.Y.Z"
+        tried = main_ref + (f" or {release_ref}" if release_ref else "")
+        return False, f"tag {tag} is on neither {tried}; finals come only from release/X.Y.Z or main"
     if PRE_RE.match(tag):
         return True, f"prerelease {tag} is on {matched}"
     if not FINAL_RE.match(tag):
@@ -77,7 +88,7 @@ def check(tag, main_ref, skip_testpypi, project=None, release_ref_prefix="origin
     if not pres:
         return False, f"final {tag} has no earlier prerelease tag {tag}(a|b|rc)N"
     if skip_testpypi:
-        return True, f"final {tag} accepted with prerelease {sorted(pres)[-1]} (TestPyPI not checked)"
+        return True, f"final {tag} on {matched} accepted with prerelease {sorted(pres)[-1]} (TestPyPI not checked)"
     try:
         listed = testpypi_versions(project or project_name())
     except (URLError, OSError, ValueError) as exc:
@@ -85,7 +96,7 @@ def check(tag, main_ref, skip_testpypi, project=None, release_ref_prefix="origin
     ok = [t for t in pres if t in listed]
     if not ok:
         return False, f"no prerelease of {tag} ({', '.join(sorted(pres))}) is listed on TestPyPI"
-    return True, f"final {tag} accepted with prerelease {sorted(ok)[-1]} on TestPyPI"
+    return True, f"final {tag} on {matched} accepted with prerelease {sorted(ok)[-1]} on TestPyPI"
 
 
 def main(argv=None):

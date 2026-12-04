@@ -552,6 +552,23 @@ def _resolve_context_value(key: str, result: Dict[str, Any], ids: Dict[str, Opti
 
 
 __all__ = [
+    "drop_none",
     "load_spec",
     "map_parameters",
 ]
+
+
+def drop_none(obj: Any) -> Any:
+    """Return a copy of obj without mapping keys whose value is None.
+
+    Nested mappings are cleaned recursively and list/tuple items are kept
+    (their mapping items are cleaned). Empty strings, 0, False and empty
+    containers are kept; only None values are dropped.
+    """
+    if isinstance(obj, Mapping):
+        return {k: drop_none(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [drop_none(v) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(drop_none(v) for v in obj)
+    return obj

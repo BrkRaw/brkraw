@@ -37,10 +37,10 @@ NumEchoes:
       key: NECHOES
 TE (ms):
   sources:
-    - file: method
-      key: PVM_EchoTime
     - file: acqp
       key: ACQ_echo_time
+    - file: method
+      key: PVM_EchoTime
   transform: convert_to_list
 TR (ms):
   sources:
