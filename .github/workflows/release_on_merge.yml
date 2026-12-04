@@ -1,12 +1,14 @@
 name: Release On Merge
 
+# Tags the pushed branch tip (main or release/X.Y.Z), not always main.
+
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to create on the current main tip, the package version without v (e.g. 0.6.1)"
+        description: "Tag to create on the current tip of the selected branch (main or release/X.Y.Z), the package version without v (e.g. 0.6.1)"
         required: true
       run_release:
         description: "Trigger release workflow after tagging"

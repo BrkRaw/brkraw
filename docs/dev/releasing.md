@@ -22,6 +22,30 @@ repositories follow the same template.
 5. Docs are deployed only for final releases. Every pull request that touches
    docs runs a strict docs build (`docs-check.yml`).
 
+## Release branches
+
+Each version can be released from its own branch, `release/X.Y.Z`. Releases
+may come from `release/X.Y.Z` or from `main`; the flow from `main` keeps
+working until every repository uses the branch flow.
+
+1. Create `release/X.Y.Z` from `main`. For a patch line, create it from the
+   `X.Y.(Z-1)` tag. The owner may also name another earlier tag as the base
+   (for example `release/0.5.0` from the tag `0.5.0b9`).
+2. Changes for that version reach the branch only by pull request.
+3. Tag prereleases `X.Y.ZaN`, `X.Y.ZbN` or `X.Y.ZrcN` on `release/X.Y.Z`. They
+   are published as GitHub pre-releases and to TestPyPI.
+4. Tag the final `X.Y.Z` on `release/X.Y.Z`. It is published to PyPI. A final
+   tag needs an earlier prerelease tag of the same version as an ancestor.
+5. Merge `release/X.Y.Z` to `main` by pull request, then delete the branch.
+
+`scripts/check_release_ref.py` guards `release.yml` and `publish.yml`. It
+accepts a tag whose commit is on `origin/release/X.Y.Z` (X.Y.Z is the base
+version of the tag, so `0.5.0b2` and `0.5.0` both map to `release/0.5.0`) or
+on the main ref. `--release-ref-prefix` changes the default prefix
+`origin/release/`. When the release branch does not exist (for example after
+it was deleted), only `main` is checked. `release_on_merge.yml` also runs on
+pushes to `release/**` and tags the tip of the pushed branch.
+
 ## TestPyPI and PyPI
 
 | Release kind | Example tag | Target | GitHub environment |

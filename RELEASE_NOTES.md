@@ -1,3 +1,26 @@
+# Release v0.6.1
+
+Date: 2026-12-04
+
+This is the final 0.6.1 release. The code is the same as 0.6.1rc3: there is no
+change under `src/` since that candidate. It is the first 0.6 release
+published on PyPI.
+
+## Changes since 0.6.1rc3
+
+- Release branch model: a release is now prepared on a branch named
+  `release/X.Y.Z`. Prereleases are tags on that branch, and the final tag is
+  made on it too. `scripts/check_release_ref.py` and the release workflows
+  accept a tag on the release branch of the tag's version. After the publish,
+  the branch is merged to main and deleted. See `docs/dev/releasing.md` and
+  `CONTRIBUTING.md`.
+
+## Moving from 0.5.x
+
+Read [Migrating to 0.6](docs/getting-started/migrating.md). Names and options
+change without aliases (except the cycle options). The sections below for
+0.6.1rc3 and earlier describe everything that changed.
+
 # Release v0.6.1rc3
 
 Date: 2026-11-30

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Refuse a release unless the tag is on main (and a final one follows a TestPyPI prerelease).
+"""Refuse a release unless the tag is on main or release/X.Y.Z (and a final one follows a TestPyPI prerelease).
 
-Only code merged to main is released. A final version X.Y.Z needs an earlier
-prerelease tag X.Y.Z(a|b|rc)N on main history that is also listed on TestPyPI.
+Only code on main or on the tag's release branch is released. A final version X.Y.Z needs an earlier
+prerelease tag X.Y.Z(a|b|rc)N on that history that is also listed on TestPyPI.
 Standard library only, Python 3.9+.
 """
 import argparse
@@ -43,15 +43,30 @@ def project_name():
     return m.group(1)
 
 
-def check(tag, main_ref, skip_testpypi, project=None):
+BASE_RE = re.compile(r"^(\d+\.\d+\.\d+)")
+
+
+def ref_exists(ref):
+    return git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").returncode == 0
+
+
+def check(tag, main_ref, skip_testpypi, project=None, release_ref_prefix="origin/release/"):
     """Return (ok, message)."""
     ref = f"{tag}^{{commit}}"
     if git("rev-parse", "--verify", "-q", ref).returncode != 0:
         return False, f"tag {tag} not found"
-    if not is_ancestor(ref, main_ref):
-        return False, f"tag {tag} is not on {main_ref}; releases come only from main"
+    base = BASE_RE.match(tag)
+    release_ref = f"{release_ref_prefix}{base.group(1)}" if base else None
+    matched = None
+    if ref_exists(main_ref) and is_ancestor(ref, main_ref):
+        matched = main_ref
+    elif release_ref and ref_exists(release_ref) and is_ancestor(ref, release_ref):
+        matched = release_ref
+    if matched is None:
+        tried = main_ref + (f" and {release_ref}" if release_ref else "")
+        return False, f"tag {tag} is on neither {tried}; releases come only from main or release/X.Y.Z"
     if PRE_RE.match(tag):
-        return True, f"prerelease {tag} is on {main_ref}"
+        return True, f"prerelease {tag} is on {matched}"
     if not FINAL_RE.match(tag):
         return False, f"tag {tag} is not X.Y.Z or X.Y.Z(a|b|rc)N"
     pres = []
@@ -77,9 +92,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tag", required=True, help="release tag (version without v)")
     ap.add_argument("--main-ref", default="origin/main", help="main branch ref (default origin/main)")
+    ap.add_argument("--release-ref-prefix", default="origin/release/",
+                    help="prefix of the release branch ref, X.Y.Z is appended (default origin/release/)")
     ap.add_argument("--skip-testpypi", action="store_true", help="do not query TestPyPI")
     args = ap.parse_args(argv)
-    ok, msg = check(args.tag, args.main_ref, args.skip_testpypi)
+    ok, msg = check(args.tag, args.main_ref, args.skip_testpypi,
+                    release_ref_prefix=args.release_ref_prefix)
     print(("OK: " if ok else "REFUSED: ") + msg)
     return 0 if ok else 1
 
