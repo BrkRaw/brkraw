@@ -44,8 +44,36 @@ def validate_rules(
         else yaml.safe_load(schema_path.read_text(encoding="utf-8"))
     )
     jsonschema.Draft202012Validator(schema).validate(rule_data)
+    _validate_modes(rule_data)
     _validate_default_rules(rule_data)
     _validate_converter_hooks(rule_data)
+
+
+def _validate_modes(rule_data: Dict[str, Any]) -> None:
+    """Reject ``mode: overlay`` on converter_hook rules and misplaced ``sidecar``."""
+    for category, entries in rule_data.items():
+        if not isinstance(entries, list):
+            continue
+        for rule in entries:
+            if not isinstance(rule, dict) or "sidecar" not in rule:
+                continue
+            name = rule.get("name", "<unnamed>")
+            if rule["sidecar"] != "only":
+                raise ValueError(f"Rule {name!r} in {category!r}: unknown sidecar value {rule['sidecar']!r}.")
+            if category != "metadata_spec" or rule.get("mode", "replace") != "overlay":
+                raise ValueError(
+                    f"Rule {name!r} in {category!r}: 'sidecar' is only allowed on a "
+                    "metadata_spec entry with mode 'overlay'."
+                )
+    items = rule_data.get("converter_hook", [])
+    if not isinstance(items, list):
+        return
+    for rule in items:
+        if isinstance(rule, dict) and rule.get("mode") == "overlay":
+            name = rule.get("name", "<unnamed>")
+            raise ValueError(
+                f"Rule {name!r} in 'converter_hook' cannot use mode 'overlay'."
+            )
 
 
 def _validate_default_rules(rule_data: Dict[str, Any]) -> None:

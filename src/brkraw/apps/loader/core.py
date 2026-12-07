@@ -23,7 +23,11 @@ from pathlib import Path
 from ...core import config as config_core
 from ...core.config import resolve_root
 from ...specs.pruner import prune_dataset_to_zip
-from ...specs.rules import load_rules, select_rule_use
+from ...specs.rules import (
+    load_rules,
+    load_selected_spec,
+    select_rule_specs,
+)
 from ...dataclasses import Study
 from .types import (
     StudyLoader, 
@@ -415,6 +419,7 @@ class BrukerLoader:
         reco_id: Optional[int] = None,
         spec: Optional[Union[Mapping[str, Any], str, Path]] = None,
         return_spec: bool = False,
+        for_sidecar: bool = False,
     ) -> Metadata:
         """Return metadata for a scan/reco.
 
@@ -426,12 +431,21 @@ class BrukerLoader:
             reco_id: Reco identifier (defaults to the first available).
             spec: Optional spec mapping or spec file path.
             return_spec: If True, return spec info alongside metadata.
+            for_sidecar: If True, build from the ``sidecar: only`` overlays alone when
+                any is selected (the sidecar). Default: the full merged spec.
 
         Returns:
             Mapping of metadata fields, or None when no spec matches. When
             return_spec is True, returns (metadata, spec_info).
         """
         scan = self.get_scan(scan_id)
+        if for_sidecar:
+            return scan.get_metadata(
+                reco_id=reco_id,
+                spec=spec,
+                return_spec=return_spec,
+                for_sidecar=True,
+            )
         return scan.get_metadata(
             reco_id=reco_id,
             spec=spec,
@@ -543,20 +557,31 @@ class BrukerLoader:
                 scan_ids = [scan_id]
             for sid in scan_ids:
                 scan = cast(ScanLoader, self.avail[sid])
-                spec_path = None
+                base_use, overlays = None, []
                 if rules:
                     try:
-                        spec_path = select_rule_use(
+                        base_use, overlays = select_rule_specs(
                             scan,
                             rules.get("info_spec", []),
                             base=base,
                             resolve_paths=True,
                         )
                     except Exception:
-                        spec_path = None
-
-                if isinstance(spec_path, Path) and spec_path.exists():
-                    scan_info[sid] = info_resolver.scan(scan, spec_source=spec_path)
+                        base_use, overlays = None, []
+                existing = [
+                    p
+                    for p in ([base_use] if base_use is not None else []) + list(overlays)
+                    if isinstance(p, Path) and p.exists()
+                ]
+                if existing and not overlays:
+                    scan_info[sid] = info_resolver.scan(scan, spec_source=existing[0])
+                elif existing:
+                    spec_data, transforms, _, _ = load_selected_spec(
+                        existing[0], existing[1:]
+                    )
+                    scan_info[sid] = info_resolver.scan(
+                        scan, spec=spec_data, transforms=transforms, validate=False
+                    )
                 else:
                     scan_info[sid] = info_resolver.scan(scan)
 

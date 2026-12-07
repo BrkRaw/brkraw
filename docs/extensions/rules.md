@@ -203,6 +203,97 @@ after it (because the last matching entry wins).
 
 ---
 
+## Rule priority
+
+Any rule entry (`info_spec`, `metadata_spec`, `converter_hook`) may set an
+integer `priority` (default `0`).
+
+- Loaded entries are sorted by `priority`, ascending, with a stable sort.
+- Ties keep the original order: file path order, then order inside the file.
+- The last matching entry wins, so the highest priority wins.
+- Without any `priority`, selection is unchanged.
+
+```yaml
+metadata_spec:
+  - name: "bids-metadata"
+    use: "bids_metadata"
+    priority: 10
+```
+
+## Overlay mode
+
+`info_spec` and `metadata_spec` entries may set `mode: replace` (default) or
+`mode: overlay`. `mode: overlay` on a `converter_hook` entry is a validation
+error, and unknown `mode` values are errors.
+
+Sorted entries are walked in order:
+
+- A matching `replace` entry sets the base spec and drops any overlays
+  collected before it.
+- A matching `overlay` entry is appended to the overlay list.
+
+The spec used for a scan is the base spec followed by each overlay in order,
+merged field by field: an overlay field replaces the same-name field below it,
+other fields stay. Each spec resolves its own `include` and transforms first,
+and each field keeps the transforms of the spec it came from. If no base
+matched, the overlays alone form the spec (the first overlay is the base).
+The sidecar's spec info names the base and the overlays.
+
+Example: a hook package ships a base metadata spec, and another package adds
+BIDS fields on top of it.
+
+```yaml
+metadata_spec:
+  - name: "dti-metadata"
+    use: "dti_metadata"
+  - name: "bids-overlay"
+    use: "bids_fields"
+    mode: overlay
+    priority: 10
+```
+
+The `bids-overlay` fields replace same-name fields of `dti-metadata`; all other
+`dti-metadata` fields remain. A later `replace` entry (at equal or higher
+priority) would drop the overlay.
+
+### `sidecar: only`
+
+A `metadata_spec` entry with `mode: overlay` may also set `sidecar: only`.
+It means the overlay owns the sidecar: when at least one selected overlay of a
+scan carries `sidecar: only`, the sidecar metadata is built from the
+`sidecar: only` overlays alone (merged in order, field by field, each field
+with the transforms of its own spec). The base spec and the other overlays add
+no fields to the sidecar. A BIDS package uses this so a new BIDS schema version
+is handled in that package alone.
+
+- `sidecar` is valid only on a `metadata_spec` entry with `mode: overlay`, and
+  the only value is `only`. Any other category, a `replace` entry or another
+  value is a validation error (same as an unknown `mode`).
+- Without the field, behaviour is unchanged.
+- It applies to the sidecar written by `brkraw convert -c` (also with `-M`) and
+  to `get_metadata(..., for_sidecar=True)`. A plain `get_metadata` call still
+  returns the full merged spec (base plus every overlay), so converter hooks
+  see no change. A hook that calls `scan.get_metadata(spec=<its own spec
+  file>)` is unaffected, because an explicit spec path uses no rules.
+- The sidecar's spec info names the base, the overlays and which overlays own
+  the sidecar.
+
+```yaml
+metadata_spec:
+  - name: "mrs-metadata"
+    use: "mrs_metadata"
+  - name: "bids-sidecar"
+    use: "bids_fields"
+    mode: overlay
+    sidecar: only
+    priority: 10
+```
+
+With a base spec of fields A and B and an overlay of fields B' and C, the
+sidecar holds {B', C}, while the default `get_metadata` returns {A, B', C}.
+
+---
+
 ## Category constraints (specs)
 
 Rules selecting specs must match the spec’s `__meta__.category`:

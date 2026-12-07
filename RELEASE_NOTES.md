@@ -1,3 +1,42 @@
+# Release v0.6.1rc5
+
+Date: unreleased
+
+This is the fifth release candidate of 0.6.1. It is a pre-release: a GitHub
+pre-release and a package on TestPyPI, not on PyPI.
+
+## Changes since 0.6.1rc4
+
+- Rule priority: any rule entry (`info_spec`, `metadata_spec`,
+  `converter_hook`) may set an integer `priority` (default `0`). Entries are
+  sorted by priority, ascending and stable, and the last matching entry wins,
+  so the highest priority wins. The built-in default metadata rule now has
+  priority `-100`, so a rule from any package beats it. Without any
+  `priority`, selection is unchanged.
+- Overlay specs: `info_spec` and `metadata_spec` entries may set
+  `mode: overlay` (default `mode: replace`). An overlay is merged field by
+  field on top of the base spec: an overlay field replaces the same-name
+  field below it, and other fields stay. Each field keeps the transforms of
+  its own spec. A later `replace` match drops earlier overlays. `mode:
+  overlay` on a `converter_hook` entry, or an unknown `mode`, is a
+  validation error. See [Rules](docs/extensions/rules.md) and
+  [Hook packages](docs/dev/hook-packages.md).
+- Sidecar ownership: a `metadata_spec` overlay may set `sidecar: only`. The
+  sidecar written by `brkraw convert -c` (also with `-M`), and
+  `get_metadata(..., for_sidecar=True)`, is then built from the
+  `sidecar: only` overlays alone. A plain `get_metadata()` still returns the
+  full merged metadata, and `get_metadata(spec=<file>)` is unaffected, so
+  converter hooks see no change. `sidecar` is valid only on a `metadata_spec`
+  entry with `mode: overlay`; any other use is a validation error. The
+  sidecar spec info names the base, the overlays and the overlays that own
+  the sidecar.
+- JCAMP parsing: `@N*(v)` repeat tokens are now expanded anywhere in an array,
+  at any position and depth. Before, values of some parameters were wrong
+  when a repeat token was not at the start of the array: `acqp` `P`, `D`
+  and `L`, `RECO_rotate`, and `method` `PVM_RefScan`. A malformed token (a
+  count that is not a non-negative integer, or parentheses that do not
+  close) is left as is and recorded as an exception for that parameter.
+
 # Release v0.6.1rc4
 
 Date: 2026-12-04

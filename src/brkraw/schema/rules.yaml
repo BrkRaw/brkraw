@@ -32,6 +32,17 @@ $defs:
       use:
         type: string
         minLength: 1
+      priority:
+        type: integer
+      mode:
+        type: string
+        enum:
+          - replace
+          - overlay
+      sidecar:
+        type: string
+        enum:
+          - only
     required:
       - name
       - use

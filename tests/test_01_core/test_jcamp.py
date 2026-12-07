@@ -211,7 +211,7 @@ def test_parse_jcamp_from_path_basic_patterns(tmp_path):
     # Repeat param shape and raw pattern
     repeat = params["$RepeatParam"]
     assert repeat["shape"] == (4,)
-    assert repeat["data"] == ["@4*", 0]
+    assert repeat["data"] == [0, 0, 0, 0]
 
 
 def test_parse_jcamp_from_text_and_bytes(tmp_path):
