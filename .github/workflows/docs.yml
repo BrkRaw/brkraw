@@ -17,6 +17,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
+      - name: Check deploy credentials
+        env:
+          DEPLOY_KEY: ${{ secrets.BRKRAW_GH_PAGES_DEPLOY_KEY }}
+          DEPLOY_TOKEN: ${{ secrets.BRKRAW_GH_PAGES_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ] && [ -z "$DEPLOY_TOKEN" ]; then
+            echo "::error::Neither BRKRAW_GH_PAGES_DEPLOY_KEY nor BRKRAW_GH_PAGES_TOKEN is set; docs cannot be deployed."
+            exit 1
+          fi
       - name: Install MkDocs
         run: |
           python -m pip install --upgrade pip
@@ -27,6 +36,8 @@ jobs:
         uses: peaceiris/actions-gh-pages@v4
         with:
           deploy_key: ${{ secrets.BRKRAW_GH_PAGES_DEPLOY_KEY }}
+          personal_token: ${{ secrets.BRKRAW_GH_PAGES_TOKEN }}
           external_repository: BrkRaw/brkraw.github.io
           publish_branch: main
           publish_dir: site
+          keep_files: true
