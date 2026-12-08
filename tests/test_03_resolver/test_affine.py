@@ -73,3 +73,23 @@ def test_resolve_matvec_and_shape_dim3_slicepacks() -> None:
         dtype=float,
     )
     assert np.allclose(mat, expected)
+
+
+from brkraw.resolver.affine import resolve_slice_spacing
+
+
+def test_slice_spacing_distance_only() -> None:
+    assert resolve_slice_spacing([1.0], [0.0], 1.0) == [1.0]
+    assert resolve_slice_spacing([0.75], [0.25], 0.5) == [0.75]
+
+
+def test_slice_spacing_negative_gap_issue_227() -> None:
+    out = resolve_slice_spacing(np.array([0.25]), np.array([-0.25]), 0.5)
+    assert out == [0.25]
+    assert out[0] != 0
+
+
+def test_slice_spacing_fallback() -> None:
+    assert resolve_slice_spacing([0], [0.25], 0.5) == [0.75]
+    assert resolve_slice_spacing(None, [0.25], 0.5) == [0.75]
+    assert resolve_slice_spacing([2.0, 0], [0.0, 0.5], 1.0) == [2.0, 1.5]

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-__version__ = '0.6.1rc5'
+__version__ = '0.6.1rc6'
 from .apps.loader import BrukerLoader
 
 

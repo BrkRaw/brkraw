@@ -1,12 +1,19 @@
-# Release v0.6.1rc5
+# Release v0.6.1rc6
 
 Date: unreleased
 
-This is the fifth release candidate of 0.6.1. It is a pre-release: a GitHub
-pre-release and a package on TestPyPI, not on PyPI.
+This is the sixth release candidate of 0.6.1. It is a pre-release: a GitHub
+pre-release and a package on TestPyPI, not on PyPI. 0.6.1rc5 was prepared but
+never tagged or published, so its changes are listed here too.
 
 ## Changes since 0.6.1rc4
 
+- Slice spacing fix (#227): the 2D slice-axis spacing is now
+  `PVM_SPackArrSliceDistance` (center to center). Before, `PVM_SPackArrSliceGap`
+  was added again, so scans with a nonzero gap had a wrong slice spacing in
+  the affine (too large for a positive gap, too small or zero for a negative
+  gap). Scans with gap 0 are unchanged. Reconvert gapped 2D data made with
+  0.5.x to 0.6.1rc4.
 - Rule priority: any rule entry (`info_spec`, `metadata_spec`,
   `converter_hook`) may set an integer `priority` (default `0`). Entries are
   sorted by priority, ascending and stable, and the last matching entry wins,
