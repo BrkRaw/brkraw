@@ -580,6 +580,34 @@ def resolve_slice_pack(
     return result
 
 
+def resolve_slice_spacing(distance: Any, gap: Any, thickness: Any = None) -> List[float]:
+    """Return per-pack slice spacing (center to center).
+
+    PVM_SPackArrSliceDistance already includes the gap, so it is used alone.
+    If it is missing or <= 0, fall back to PVM_SliceThick + gap.
+    """
+    def _as_list(val: Any) -> List[Any]:
+        if val is None:
+            return []
+        if isinstance(val, np.ndarray):
+            return val.reshape(-1).tolist()
+        if isinstance(val, (list, tuple)):
+            return list(val)
+        return [val]
+
+    dist, gaps, thick = _as_list(distance), _as_list(gap), _as_list(thickness)
+    out: List[float] = []
+    for i in range(max(len(dist), 1)):
+        d = dist[i] if i < len(dist) else 0
+        if d is not None and d > 0:
+            out.append(d)
+            continue
+        g = gaps[i] if i < len(gaps) else (gaps[0] if gaps else 0)
+        t = thick[i] if i < len(thick) else (thick[0] if thick else 0)
+        out.append((t or 0) + (g or 0))
+    return out
+
+
 def get_subject_type_and_position(visu_pars: "Parameters") -> Tuple[Optional[SubjectType], SubjectPose]:
     subj_type = visu_pars.get("VisuSubjectType")
     subj_position = visu_pars.get("VisuSubjectPosition")
@@ -625,8 +653,8 @@ def resolve(
     slice_thickness = slice_info['slice_thickness']
     slice_gap = slice_info['slice_gap']
 
-    # slice thickness = image shickness + slice gap
-    slice_thickness = [t + slice_gap[i] for i, t in enumerate(slice_thickness)]
+    # Slice spacing is the center-to-center distance alone (it already holds the gap).
+    slice_thickness = resolve_slice_spacing(slice_thickness, slice_gap, method.get('PVM_SliceThick'))
 
     subj_type, subj_position = get_subject_type_and_position(visu_pars)
     

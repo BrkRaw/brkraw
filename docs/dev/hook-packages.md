@@ -315,6 +315,29 @@ Hook docs shipped via `brkraw_hook.yaml` (`docs:` or `readme:`) should include:
 
 ---
 
+## Adding fields on top of other packages
+
+A package that adds fields on top of another package's spec should ship its
+`info_spec` or `metadata_spec` rule with `mode: overlay` and a `priority`
+higher than the packages it builds on. The bundled default rule has priority
+`-100`, so a package rule at the default `0` already sorts after it. A later
+`replace` rule at equal or higher priority drops the overlays collected before
+it, so give a base rule a lower priority than the overlays that extend it. See
+[Rules](../extensions/rules.md) for the merge semantics. Overlay is not
+allowed on `converter_hook` rules.
+
+### Sidecar ownership (`sidecar: only`)
+
+A hook package keeps its own metadata (for example the NIfTI-MRS header
+extension) for conversion and does not need to know BIDS. When a BIDS package
+is installed it owns the sidecar: its `metadata_spec` overlay sets
+`sidecar: only`, and the sidecar is then built from those overlays alone.
+Hooks that call `scan.get_metadata(spec=<own spec file>)` or plain
+`get_metadata()` still see their own or the full merged metadata. See
+[Rules](../extensions/rules.md#sidecar-only).
+
+---
+
 ## Reference implementations
 
 - Hook template repository: https://github.com/brkraw/brkraw-hook.git

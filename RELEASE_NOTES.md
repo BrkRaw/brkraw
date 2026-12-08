@@ -1,3 +1,122 @@
+# Release v0.6.1
+
+Date: 2026-12-07
+
+This is the final release of 0.6.1, published to PyPI. It contains everything
+in the release candidates rc4 and rc6 (rc5 was prepared but never tagged or
+published). There is no change in code or behavior compared to 0.6.1rc6.
+
+## Changes since 0.6.1rc3
+
+- Release branch model: a release is prepared on `release/X.Y.Z`;
+  prereleases are tags on that branch, and the final tag is made on it too.
+  Prerelease tags are never accepted on main. See `docs/dev/releasing.md` and
+  `CONTRIBUTING.md`.
+- Sidecar JSON omits fields whose value is None (rc4).
+- `brkraw info` reads the echo time (TE) from `ACQ_echo_time`, not
+  `PVM_EchoTime`, which holds the echo spacing on ParaVision 360 (rc4).
+- Rule priority: any rule entry may set an integer `priority` (default `0`);
+  the highest priority wins, and the built-in default metadata rule has
+  priority `-100`. Without any `priority`, selection is unchanged.
+- Overlay specs: `info_spec` and `metadata_spec` entries may set
+  `mode: overlay`, merged field by field on top of the base spec. See
+  [Rules](docs/extensions/rules.md).
+- Sidecar ownership: a `metadata_spec` overlay may set `sidecar: only`, so
+  the sidecar written by `brkraw convert -c` is built from those overlays
+  alone. A plain `get_metadata()` is unchanged.
+- JCAMP parsing: `@N*(v)` repeat tokens are expanded anywhere in an array.
+  Values of `P`, `D`, `L`, `RECO_rotate` and `PVM_RefScan` were wrong before
+  when a token was not at the start of the array.
+- Slice spacing fix (#227): the 2D slice-axis spacing is now
+  `PVM_SPackArrSliceDistance` alone. Before, `PVM_SPackArrSliceGap` was added
+  again. Output change: the affine of 2D scans with a nonzero slice gap
+  differs from earlier versions (too large for a positive gap, too small or
+  zero for a negative gap before). Scans with gap 0 are unchanged. Reconvert
+  gapped 2D data made with 0.5.x or earlier 0.6.1 candidates.
+
+Details of each item are in the sections for 0.6.1rc6 and 0.6.1rc4 below.
+
+## Moving from 0.5.x
+
+Read [Migrating to 0.6](docs/getting-started/migrating.md).
+
+# Release v0.6.1rc6
+
+Date: unreleased
+
+This is the sixth release candidate of 0.6.1. It is a pre-release: a GitHub
+pre-release and a package on TestPyPI, not on PyPI. 0.6.1rc5 was prepared but
+never tagged or published, so its changes are listed here too.
+
+## Changes since 0.6.1rc4
+
+- Slice spacing fix (#227): the 2D slice-axis spacing is now
+  `PVM_SPackArrSliceDistance` (center to center). Before, `PVM_SPackArrSliceGap`
+  was added again, so scans with a nonzero gap had a wrong slice spacing in
+  the affine (too large for a positive gap, too small or zero for a negative
+  gap). Scans with gap 0 are unchanged. Reconvert gapped 2D data made with
+  0.5.x to 0.6.1rc4.
+- Rule priority: any rule entry (`info_spec`, `metadata_spec`,
+  `converter_hook`) may set an integer `priority` (default `0`). Entries are
+  sorted by priority, ascending and stable, and the last matching entry wins,
+  so the highest priority wins. The built-in default metadata rule now has
+  priority `-100`, so a rule from any package beats it. Without any
+  `priority`, selection is unchanged.
+- Overlay specs: `info_spec` and `metadata_spec` entries may set
+  `mode: overlay` (default `mode: replace`). An overlay is merged field by
+  field on top of the base spec: an overlay field replaces the same-name
+  field below it, and other fields stay. Each field keeps the transforms of
+  its own spec. A later `replace` match drops earlier overlays. `mode:
+  overlay` on a `converter_hook` entry, or an unknown `mode`, is a
+  validation error. See [Rules](docs/extensions/rules.md) and
+  [Hook packages](docs/dev/hook-packages.md).
+- Sidecar ownership: a `metadata_spec` overlay may set `sidecar: only`. The
+  sidecar written by `brkraw convert -c` (also with `-M`), and
+  `get_metadata(..., for_sidecar=True)`, is then built from the
+  `sidecar: only` overlays alone. A plain `get_metadata()` still returns the
+  full merged metadata, and `get_metadata(spec=<file>)` is unaffected, so
+  converter hooks see no change. `sidecar` is valid only on a `metadata_spec`
+  entry with `mode: overlay`; any other use is a validation error. The
+  sidecar spec info names the base, the overlays and the overlays that own
+  the sidecar.
+- JCAMP parsing: `@N*(v)` repeat tokens are now expanded anywhere in an array,
+  at any position and depth. Before, values of some parameters were wrong
+  when a repeat token was not at the start of the array: `acqp` `P`, `D`
+  and `L`, `RECO_rotate`, and `method` `PVM_RefScan`. A malformed token (a
+  count that is not a non-negative integer, or parentheses that do not
+  close) is left as is and recorded as an exception for that parameter.
+
+# Release v0.6.1rc4
+
+Date: 2026-12-04
+
+This is the fourth release candidate of 0.6.1. It is a pre-release: a GitHub
+pre-release and a package on TestPyPI, not on PyPI.
+
+## Changes since 0.6.1rc3
+
+- Sidecar JSON omits fields whose value is None.
+- `brkraw info` reads the echo time (TE) from `ACQ_echo_time`, not
+  `PVM_EchoTime`. On ParaVision 360, `PVM_EchoTime` holds the echo spacing,
+  not the echo time.
+- Release branch model: a release is prepared on a branch named
+  `release/X.Y.Z`. Prereleases are tags on that branch, and the final tag is
+  made on it too. `scripts/check_release_ref.py` and the release workflows
+  accept a tag on the release branch of the tag's version. After the publish,
+  the branch is merged to main and deleted. See `docs/dev/releasing.md` and
+  `CONTRIBUTING.md`.
+- Main-final-only guards: prerelease tags (a/b/rc) are accepted only on
+  `release/X.Y.Z` and never on main. A final tag is accepted on
+  `release/X.Y.Z` or main. Pull requests into main fail the new
+  `main-final-only` CI check when the version is a prerelease. A
+  squash-merged release PR also tags.
+
+## Moving from 0.5.x
+
+Read [Migrating to 0.6](docs/getting-started/migrating.md). Names and options
+change without aliases (except the cycle options). The sections below for
+0.6.1rc3 and earlier describe everything that changed.
+
 # Release v0.6.1rc3
 
 Date: 2026-11-30

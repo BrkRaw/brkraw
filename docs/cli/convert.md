@@ -24,10 +24,10 @@ or on a scanner console the study open in ParaVision.
 | --- | --- |
 | `-s`, `--scan-id` | Scan ID(s) to convert: `-s 3`, `-s 3 4 5` or `-s 3,4,5`. Without it, every scan is converted. With two or more, `--output` must be a folder. |
 | `-r`, `--reco-id` | Reco ID to convert. Without it, every reco of each scan is converted. With `-s`, every named scan must have this reco, else nothing is written; without `-s`, scans that lack it are skipped and a warning names them (no scan with it: nothing is written). |
+| `--batch` | Convert every dataset in the folder `path` (sub-folders and `.zip` files directly under it). Not with `-s`, `-r` or `-M`. |
 
 A scan ID that the dataset does not have stops the run before anything is
 written.
-| `--batch` | Convert every dataset in the folder `path` (sub-folders and `.zip` files directly under it). Not with `-s`, `-r` or `-M`. |
 
 With `--batch`, one failed dataset does not stop the others; the run fails
 only when no dataset was converted. Each dataset uses its own same-name
@@ -61,8 +61,14 @@ Invalid characters in names are replaced.
 
 | Option | Meaning |
 | --- | --- |
-| `-c`, `--sidecar` | Write a JSON sidecar next to each NIfTI file (metadata spec plus the context map's `sidecar` fields). |
+| `-c`, `--sidecar` | Write a JSON sidecar next to each NIfTI file (metadata spec plus the context map's `sidecar` fields). Fields whose value is none are left out of the sidecar. An overlay with `sidecar: only` owns the sidecar: only its fields are written. |
 | `--no-convert` | Write sidecars only (needs `-c`). |
+
+!!! note "Changed in 0.6.1"
+    Slice spacing of 2D data now uses `PVM_SPackArrSliceDistance` alone (it
+    already includes the gap). Before, a nonzero slice gap could be counted
+    twice; reconvert such data. See
+    [Migrating](../getting-started/migrating.md#brkraw-061).
 
 ## Orientation
 
@@ -145,6 +151,7 @@ with `-H sordino:max_memory_gb=...` to run it.
 
 Options can also come from environment variables, usually set with
 `brkraw session set`: `BRKRAW_PATH`, `BRKRAW_SCAN_ID`, `BRKRAW_RECO_ID`,
+`BRKRAW_CONVERT_SCAN_ID`, `BRKRAW_CONVERT_RECO_ID` (read when the plain names are not set),
 `BRKRAW_CONVERT_OUTPUT`, `BRKRAW_CONVERT_PREFIX`, `BRKRAW_CONVERT_SIDECAR`,
 `BRKRAW_CONVERT_SPACE`, `BRKRAW_CONVERT_COMPRESS`, `BRKRAW_CONVERT_FLATTEN_FG`,
 `BRKRAW_CONVERT_OVERRIDE_SUBJECT_TYPE`, `BRKRAW_CONVERT_OVERRIDE_SUBJECT_POSE`,

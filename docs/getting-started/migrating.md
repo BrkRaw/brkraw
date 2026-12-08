@@ -1,8 +1,23 @@
 # Migrating to 0.6
 
-What changes when you move from brkraw 0.5.x to 0.6.0, and what to do.
+What changes when you move from brkraw 0.5.x to 0.6.0 (and the 0.6.1 fixes),
+and what to do.
 0.6.0 changes names and syntax directly: old names do not keep working as
 aliases (the one exception is the cycle options below).
+
+## brkraw 0.6.1
+
+0.6.1 fixes conversion results. Convert again if one of these applies:
+
+- **Slice spacing (#227):** for 2D data with a nonzero slice gap, the spacing
+  between slices is now `PVM_SPackArrSliceDistance` alone (it already
+  includes the gap); it falls back to `PVM_SliceThick` plus the gap only when
+  the distance is missing or not positive. Files made earlier have the wrong
+  slice spacing in the affine: reconvert them.
+- **JCAMP repeat tokens:** values written as `@N*(v)` are now read as N
+  copies of `v`.
+- **Sidecars:** fields whose value is none are no longer written.
+- **Echo time:** TE is read from `ACQ_echo_time`.
 
 ## Checklist
 

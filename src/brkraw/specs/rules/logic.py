@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, List, Dict, Optional, Union
+from typing import Any, List, Dict, Optional, Tuple, Union
 
 import yaml
 
@@ -179,19 +179,82 @@ def rule_matches(
         raise ValueError(f"Rule {name!r} evaluation failed: {exc}") from exc
 
 
-def select_rule_use(
+RULE_MODES = ("replace", "overlay")
+SIDECAR_ONLY = "only"
+
+
+def _rule_priority(rule: Dict[str, Any]) -> int:
+    value = rule.get("priority", 0)
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return value
+
+
+def _rule_mode(rule: Dict[str, Any]) -> str:
+    mode = rule.get("mode", "replace")
+    if mode not in RULE_MODES:
+        raise ValueError(f"Rule {rule.get('name', '<unnamed>')!r}: unknown mode {mode!r}.")
+    if mode == "overlay" and rule.get("__category__") == "converter_hook":
+        raise ValueError(
+            f"Rule {rule.get('name', '<unnamed>')!r}: mode 'overlay' is not allowed on converter_hook."
+        )
+    if "sidecar" in rule:
+        name = rule.get("name", "<unnamed>")
+        if rule["sidecar"] != SIDECAR_ONLY:
+            raise ValueError(f"Rule {name!r}: unknown sidecar value {rule['sidecar']!r}.")
+        if mode != "overlay":
+            raise ValueError(f"Rule {name!r}: 'sidecar' is only allowed with mode 'overlay'.")
+        category = rule.get("__category__")
+        if category is not None and category != "metadata_spec":
+            raise ValueError(f"Rule {name!r}: 'sidecar' is only allowed on metadata_spec.")
+    return mode
+
+
+def _rule_use_value(
+    rule: Dict[str, Any], *, base: Path, resolve_paths: bool
+) -> Optional[Union[str, Path]]:
+    use = rule.get("use")
+    if not isinstance(use, str):
+        logger.debug("Rule %r matched but has no usable 'use' entry.", rule.get("name"))
+        return None
+    if not resolve_paths:
+        return use
+    spec_path = rule.get("__spec_path__")
+    if isinstance(spec_path, Path):
+        return spec_path
+    return _resolve_spec_path(use, base)
+
+
+def select_rule_specs(
     source: Any,
     rules: List[Dict[str, Any]],
     *,
     base: Path,
     resolve_paths: bool = True,
-) -> Optional[Union[str, Path]]:
+    with_sidecar: bool = False,
+) -> Any:
+    """Select the base spec and the overlay specs for a source.
+
+    Entries are sorted (stable) by ``priority`` ascending and walked in order;
+    a matching ``replace`` entry sets the base and drops the overlays collected
+    before it, a matching ``overlay`` entry is appended to the overlay list.
+
+    Returns:
+        Tuple of (base, overlays). ``base`` is None when no replace entry matched.
+        With ``with_sidecar=True`` a third item lists the selected overlays that
+        carry ``sidecar: only`` (a subset of ``overlays``, same order).
+    """
+    ordered = sorted(
+        (r for r in rules if isinstance(r, dict)),
+        key=_rule_priority,
+    )
     selected: Optional[Union[str, Path]] = None
-    for rule in rules:
-        if not isinstance(rule, dict):
-            continue
+    overlays: List[Union[str, Path]] = []
+    owners: List[Union[str, Path]] = []
+    for rule in ordered:
         logger.debug("Evaluating rule %r (use=%r).", rule.get("name"), rule.get("use"))
         try:
+            mode = _rule_mode(rule)
             matched = rule_matches(source, rule, base=base)
         except Exception as exc:
             logger.debug(
@@ -202,22 +265,101 @@ def select_rule_use(
             )
             continue
         logger.debug("Rule %r: match=%s", rule.get("name"), matched)
-        if matched:
-            use = rule.get("use")
-            if isinstance(use, str):
-                if not resolve_paths:
-                    selected = use
-                else:
-                    spec_path = rule.get("__spec_path__")
-                    if isinstance(spec_path, Path):
-                        selected = spec_path
-                    else:
-                        selected = _resolve_spec_path(use, base)
-                logger.debug("Rule %r matched, selected use=%r.", rule.get("name"), selected)
-            else:
-                logger.debug("Rule %r matched but has no usable 'use' entry.", rule.get("name"))
-    logger.debug("Rule selection result: %r", selected)
+        if not matched:
+            continue
+        value = _rule_use_value(rule, base=base, resolve_paths=resolve_paths)
+        if value is None:
+            continue
+        if mode == "overlay":
+            overlays.append(value)
+            if rule.get("sidecar") == SIDECAR_ONLY:
+                owners.append(value)
+        else:
+            selected = value
+            overlays = []
+            owners = []
+        logger.debug("Rule %r matched (mode=%s), use=%r.", rule.get("name"), mode, value)
+    logger.debug("Rule selection result: base=%r overlays=%r", selected, overlays)
+    if with_sidecar:
+        return selected, overlays, owners
+    return selected, overlays
+
+
+def select_rule_use(
+    source: Any,
+    rules: List[Dict[str, Any]],
+    *,
+    base: Path,
+    resolve_paths: bool = True,
+) -> Optional[Union[str, Path]]:
+    """Return the last matching replace entry's ``use`` (priority order)."""
+    selected, _ = select_rule_specs(source, rules, base=base, resolve_paths=resolve_paths)
     return selected
+
+
+def _rename_transforms(node: Any, mapping: Dict[str, str]) -> Any:
+    if isinstance(node, dict):
+        out: Dict[Any, Any] = {}
+        for key, value in node.items():
+            if key == "transform":
+                if isinstance(value, str):
+                    value = mapping.get(value, value)
+                elif isinstance(value, list):
+                    value = [mapping.get(v, v) if isinstance(v, str) else v for v in value]
+            else:
+                value = _rename_transforms(value, mapping)
+            out[key] = value
+        return out
+    if isinstance(node, list):
+        return [_rename_transforms(v, mapping) for v in node]
+    return node
+
+
+def merge_specs(
+    specs: List[Tuple[Dict[str, Any], Dict[str, Any]]],
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Merge (spec, transforms) pairs field by field; later pairs win.
+
+    Each field keeps the transforms of the spec it came from: when an overlay
+    transform name collides with a different callable already present, the
+    overlay's copy is renamed inside the overlay's fields.
+    """
+    if not specs:
+        return {}, {}
+    base_spec, base_transforms = specs[0]
+    merged: Dict[str, Any] = dict(base_spec)
+    transforms: Dict[str, Any] = dict(base_transforms)
+    for idx, (spec, tf) in enumerate(specs[1:], start=1):
+        mapping: Dict[str, str] = {}
+        for name, func in tf.items():
+            if name in transforms and transforms[name] is not func:
+                new = f"{name}__overlay{idx}"
+                mapping[name] = new
+                transforms[new] = func
+            else:
+                transforms[name] = func
+        for key, value in spec.items():
+            if key == "__meta__":
+                continue
+            merged[key] = _rename_transforms(value, mapping) if mapping else value
+    return merged, transforms
+
+
+def load_selected_spec(
+    base_use: Union[str, Path],
+    overlays: List[Union[str, Path]],
+) -> Tuple[Dict[str, Any], Dict[str, Any], Optional[Path], List[Path]]:
+    """Load the base and overlay spec files and merge them.
+
+    With no base the first overlay is the base. Returns (spec, transforms,
+    base_path, overlay_paths).
+    """
+    paths = [Path(p) for p in ([base_use] if base_use is not None else []) + list(overlays)]
+    if not paths:
+        raise ValueError("No spec to load.")
+    loaded = [load_spec(p, validate=False) for p in paths]
+    spec, transforms = merge_specs(loaded)
+    return spec, transforms, paths[0], paths[1:]
 
 
 def load_rules(

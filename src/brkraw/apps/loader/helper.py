@@ -27,7 +27,12 @@ from nibabel.nifti1 import Nifti1Image
 from ...core.config import resolve_root
 from ...core.parameters import Parameters
 from ...specs.remapper import load_spec, map_parameters
-from ...specs.rules import load_rules, select_rule_use
+from ...specs.rules import (
+    load_rules,
+    load_selected_spec,
+    select_rule_specs,
+    select_rule_use,
+)
 from ...dataclasses import Reco, Scan, Study
 from ...specs import hook as converter_core
 from ...resolver import affine as affine_resolver
@@ -1523,38 +1528,55 @@ def _resolve_metadata_spec(
     spec: Optional[Union[Mapping[str, Any], str, Path]],
     *,
     base: Path,
-) -> Optional[Tuple[Mapping[str, Any], Dict[str, Any], Optional[Path]]]:
+    for_sidecar: bool = False,
+) -> Optional[Tuple[Mapping[str, Any], Dict[str, Any], Optional[Path], List[Path], List[Path]]]:
     """Resolve a metadata spec and its transforms for a scan.
 
     Args:
         scan: Scan instance to evaluate rules against.
         spec: Optional spec mapping or spec path override.
         base: Config root directory for rule resolution.
+        for_sidecar: Build from the ``sidecar: only`` overlays alone when any is selected.
 
     Returns:
-        Tuple of (spec, transforms, spec_path) or None when no spec matches.
+        Tuple of (spec, transforms, spec_path, overlay_paths, owner_paths) or None when
+        no spec matches. ``owner_paths`` lists the selected ``sidecar: only`` overlays.
     """
     if spec is None:
         try:
             rules = load_rules(root=base, validate=False)
         except Exception:
             return None
-        spec_path = select_rule_use(
+        base_use, overlays, owners = select_rule_specs(
             scan,
             rules.get("metadata_spec", []),
             base=base,
             resolve_paths=True,
+            with_sidecar=True,
         )
-        if not isinstance(spec_path, Path) or not spec_path.exists():
+        owner_paths = [p for p in owners if isinstance(p, Path) and p.exists()]
+        if for_sidecar and owner_paths:
+            spec_data, transforms, spec_path, overlay_paths = load_selected_spec(
+                owner_paths[0], owner_paths[1:]
+            )
+            return spec_data, transforms, spec_path, overlay_paths, owner_paths
+        paths = [
+            p
+            for p in ([base_use] if base_use is not None else []) + list(overlays)
+            if isinstance(p, Path) and p.exists()
+        ]
+        if not paths:
             return None
-        spec_data, transforms = load_spec(spec_path, validate=False)
-        return spec_data, transforms, spec_path
+        spec_data, transforms, spec_path, overlay_paths = load_selected_spec(
+            paths[0], paths[1:]
+        )
+        return spec_data, transforms, spec_path, overlay_paths, owner_paths
     if isinstance(spec, (str, Path)):
         spec_path = Path(spec)
         spec_data, transforms = load_spec(spec_path, validate=False)
-        return spec_data, transforms, spec_path
+        return spec_data, transforms, spec_path, [], []
     if isinstance(spec, Mapping):
-        return spec, {}, None
+        return spec, {}, None, [], []
     raise TypeError(f"Unsupported spec type: {type(spec)!r}")
 
 
@@ -1563,6 +1585,7 @@ def get_metadata(
     reco_id: Optional[int] = None,
     spec: Optional[Union[Mapping[str, Any], str, Path]] = None,
     return_spec: bool = False,
+    for_sidecar: bool = False,
 ) -> Metadata:
     """Resolve metadata using a remapper spec.
 
@@ -1574,6 +1597,9 @@ def get_metadata(
         reco_id: Reco identifier (defaults to the first available).
         spec: Optional spec mapping or spec file path.
         return_spec: If True, return spec info alongside metadata.
+        for_sidecar: If True and a selected overlay carries ``sidecar: only``, build the
+            metadata from those overlays alone (the BIDS sidecar). The default returns
+            the full merged spec. No effect with an explicit ``spec``.
 
     Returns:
         Mapping of metadata fields, or None when no spec matches. When
@@ -1586,12 +1612,12 @@ def get_metadata(
             return None, None
         return None
     base = resolve_root(None)
-    resolved = _resolve_metadata_spec(scan, spec, base=base)
+    resolved = _resolve_metadata_spec(scan, spec, base=base, for_sidecar=for_sidecar)
     if resolved is None:
         if return_spec:
             return None, None
         return None
-    spec_data, transforms, spec_path = resolved
+    spec_data, transforms, spec_path, overlay_paths, owner_paths = resolved
     metadata = map_parameters(
         scan,
         spec_data,
@@ -1604,7 +1630,13 @@ def get_metadata(
     meta = spec_data.get("__meta__")
     name = meta.get("name") if isinstance(meta, dict) else None
     version = meta.get("version") if isinstance(meta, dict) else None
-    spec_info = {"path": spec_path, "name": name, "version": version}
+    spec_info = {
+        "path": spec_path,
+        "name": name,
+        "version": version,
+        "overlays": [str(p) for p in overlay_paths],
+        "sidecar_owners": [str(p) for p in owner_paths],
+    }
     return metadata, spec_info
 
 

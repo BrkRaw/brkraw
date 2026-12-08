@@ -44,6 +44,10 @@ python -m pip install -e ".[dev]"
 
 3. Optional tasks available from the Command Palette:
 
-- `Standard: Setup venv + deps`
-- `Standard: MkDocs Serve`
-- `Optional: Release Prep (bump + notes)`
+- `Setup: uv sync (dev)`
+- `Test: tests`
+- `Validate: real data (manual)`
+- `Docs: MkDocs serve`
+- `Release: prep (local, no network)`
+- `Release: open upstream PR (dry run)`
+- `Release: open upstream PR (--repo BrkRaw/brkraw)`

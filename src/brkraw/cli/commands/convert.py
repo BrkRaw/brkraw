@@ -7,6 +7,7 @@ Last updated: 2026-01-06
 
 import argparse
 import copy
+import dataclasses
 import inspect
 import json
 import logging
@@ -27,6 +28,7 @@ from brkraw.core import config as config_core
 from brkraw.core import layout as layout_core
 from brkraw.resolver import nifti as nifti_resolver
 from brkraw.specs import context_map as context_map_core
+from brkraw.specs.remapper import drop_none
 from brkraw.specs.context_map import output as cm_output
 from brkraw.resolver.nifti import XYZUNIT, TUNIT, Nifti1HeaderContents
 from brkraw.resolver.affine import SubjectPose, SubjectType
@@ -421,6 +423,8 @@ def _convert_one(args: argparse.Namespace) -> int:
                     plan = context_map_core.plan_scan(
                         plan_info, map_data, scan_id=scan_id, reco_id=reco_id, metadata=meta_base
                     )
+                    if args.sidecar:
+                        plan = _plan_with_sidecar_owner(loader, plan, plan_info, map_data, scan_id, reco_id)
                     if plan.convert and plan.split is not None:
                         _check_split(loader, scan_id, reco_id, plan.split, namespace_names)
                         jobs = [(k, part) for k, part in enumerate(plan.split, start=1)]
@@ -545,7 +549,7 @@ def _convert_one(args: argparse.Namespace) -> int:
                     if plan is not None:
                         sidecar_meta = _sidecar_for_part(plan, part)
                     else:
-                        sidecar_meta = loader.get_metadata(scan_id, reco_id=reco_id)
+                        sidecar_meta = loader.get_metadata(scan_id, reco_id=reco_id, for_sidecar=True)
 
                 if args.no_convert:
                     for path in output_paths:
@@ -621,6 +625,26 @@ def _namespaces_for_part(
             continue
         merged.setdefault(key, {}).update(copy.deepcopy(dict(value)))
     return merged
+
+
+def _plan_with_sidecar_owner(
+    loader: Any,
+    plan: context_map_core.ScanPlan,
+    plan_info: Mapping[str, Any],
+    map_data: Mapping[str, Any],
+    scan_id: int,
+    reco_id: Optional[int],
+) -> context_map_core.ScanPlan:
+    """Plan whose sidecar starts from the sidecar-owning overlays (``sidecar: only``).
+
+    Context map rules (convert, split) keep the full metadata; only the sidecar
+    base changes. Without a ``sidecar: only`` overlay the result is unchanged.
+    """
+    owned = dict(loader.get_metadata(scan_id, reco_id=reco_id, for_sidecar=True) or {})
+    sidecar_plan = context_map_core.plan_scan(
+        plan_info, map_data, scan_id=scan_id, reco_id=reco_id, metadata=owned
+    )
+    return dataclasses.replace(plan, sidecar=sidecar_plan.sidecar)
 
 
 def _sidecar_for_part(plan: context_map_core.ScanPlan, part: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
@@ -741,6 +765,8 @@ def _convert_with_map_template(
                 plan = context_map_core.plan_scan(
                     info, map_data, scan_id=scan_id, reco_id=reco_id, metadata=meta_base
                 )
+                if args.sidecar:
+                    plan = _plan_with_sidecar_owner(loader, plan, info, map_data, scan_id, reco_id)
                 if not plan.convert:
                     logger.info("Skipping scan %s reco %s (context map: convert false).", scan_id, reco_id)
                     continue
@@ -1265,7 +1291,7 @@ def _write_sidecar(path: Path, meta: Any) -> None:
     sidecar = path.with_suffix(".json")
     if path.name.endswith(".nii.gz"):
         sidecar = path.with_name(path.name[:-7] + ".json")
-    payload = _to_json_safe(meta or {})
+    payload = drop_none(_to_json_safe(meta or {}))
     sidecar.write_text(json.dumps(payload, indent=2, sort_keys=False), encoding="utf-8")
     logger.info("Wrote sidecar: %s", sidecar)
 

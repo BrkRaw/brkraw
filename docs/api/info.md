@@ -169,7 +169,9 @@ No formatting or filtering is applied beyond key and scope selection.
 
 - Inspection APIs are strictly read-only
 - No files or configuration are modified
-- No implicit defaults or environment variables are used
-- All scope and selection must be explicit at call time
+- Scope and selection are explicit at call time; the one exception is output
+  formatting: `loader.info()` reads `width` and `float_decimals` from the
+  configuration when you do not pass them
+- No environment variables are read
 
 These APIs are safe to use on shared or read-only datasets.

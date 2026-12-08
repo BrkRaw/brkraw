@@ -68,8 +68,15 @@ Rules are evaluated against ParaVision parameters and can:
 - choose a `metadata_spec`
 - choose a `converter_hook`
 
-Rules are YAML files evaluated in filename order. When multiple rules match
-the same category, the last matching rule wins.
+Rules are YAML files. Entries are sorted by an integer `priority` (default
+`0`, stable sort, so ties keep filename order and then order inside the file)
+and walked in that order. For a category, a matching `replace` entry (the
+default `mode`) sets the base and drops the overlays collected before it, so the
+last matching replace entry wins, that is the highest priority. A matching
+`mode: overlay` entry on a spec category is added on top of the base instead,
+and a `metadata_spec` overlay with `sidecar: only` owns the sidecar metadata.
+The bundled default rule has priority `-100`, so any rule you add wins over it
+without a priority. See [Rule syntax](rules.md#rule-priority).
 
 ### Transforms
 
@@ -120,7 +127,7 @@ This is intended for custom or nonstandard reconstruction pipelines, such as
 FID-based reconstruction or sequence-specific workflows.
 
 Hook packages may also install namespaced addons (specs, rules, transforms,
-pruner specs) using a manifest file.
+pruner specs, context maps) using a manifest file.
 
 Hook assets are installed into the config root via:
 

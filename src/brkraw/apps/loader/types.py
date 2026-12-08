@@ -181,6 +181,7 @@ class ScanLoader(Scan, BaseLoader):
             reco_id: Optional[int] = None,
             spec: Optional[Union[Mapping[str, Any], str, "Path"]] = None,
             return_spec: bool = False,
+            for_sidecar: bool = False,
             ) -> Metadata:
         ...
 

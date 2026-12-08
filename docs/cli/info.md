@@ -16,7 +16,9 @@ This command is intended to answer questions such as:
 brkraw info /path/to/study
 ```
 
-If no path is provided, the command uses `BRKRAW_PATH`.
+If no path is provided, the command uses `BRKRAW_PATH` (set with
+`brkraw session`); on a scanner console it uses the study open in ParaVision
+(asking which one in a terminal when several are open).
 
 ---
 
@@ -52,7 +54,11 @@ Multiple scan IDs may be provided.
 brkraw info /path/to/study --show-reco
 ```
 
-Include reco entries under each scan.
+Include reco entries under each scan. Each reco lists its frame axes, for
+example `Frame axes: echo(2), cycle(3)`; these are the names used by
+`--axis` in `brkraw convert`.
+
+The echo time (TE) shown for a scan is read from `ACQ_echo_time`.
 
 ---
 

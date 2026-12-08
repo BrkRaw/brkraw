@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Refuse a release unless the tag is on main (and a final one follows a TestPyPI prerelease).
+"""Refuse a release unless the tag is on the right branch (and a final one follows a TestPyPI prerelease).
 
-Only code merged to main is released. A final version X.Y.Z needs an earlier
-prerelease tag X.Y.Z(a|b|rc)N on main history that is also listed on TestPyPI.
+Main keeps only finals: a prerelease tag must be on origin/release/X.Y.Z, never on main; a final tag may be
+on origin/release/X.Y.Z or on main. A final version X.Y.Z needs an earlier
+prerelease tag X.Y.Z(a|b|rc)N on that history that is also listed on TestPyPI.
 Standard library only, Python 3.9+.
 """
 import argparse
@@ -43,15 +44,40 @@ def project_name():
     return m.group(1)
 
 
-def check(tag, main_ref, skip_testpypi, project=None):
+BASE_RE = re.compile(r"^(\d+\.\d+\.\d+)")
+
+
+def ref_exists(ref):
+    return git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").returncode == 0
+
+
+def check(tag, main_ref, skip_testpypi, project=None, release_ref_prefix="origin/release/"):
     """Return (ok, message)."""
     ref = f"{tag}^{{commit}}"
     if git("rev-parse", "--verify", "-q", ref).returncode != 0:
         return False, f"tag {tag} not found"
-    if not is_ancestor(ref, main_ref):
-        return False, f"tag {tag} is not on {main_ref}; releases come only from main"
+    base = BASE_RE.match(tag)
+    release_ref = f"{release_ref_prefix}{base.group(1)}" if base else None
+    matched = None
+    on_release = bool(release_ref and ref_exists(release_ref) and is_ancestor(ref, release_ref))
+    on_main = ref_exists(main_ref) and is_ancestor(ref, main_ref)
     if PRE_RE.match(tag):
-        return True, f"prerelease {tag} is on {main_ref}"
+        if not on_release:
+            if on_main:
+                return False, (f"prerelease {tag} is on {main_ref}; main keeps only final releases, "
+                               f"prereleases are tagged on {release_ref}")
+            return False, f"prerelease {tag} is not on {release_ref}; prereleases come only from release/X.Y.Z"
+        matched = release_ref
+    else:
+        if on_main:
+            matched = main_ref
+        elif on_release:
+            matched = release_ref
+    if matched is None:
+        tried = main_ref + (f" or {release_ref}" if release_ref else "")
+        return False, f"tag {tag} is on neither {tried}; finals come only from release/X.Y.Z or main"
+    if PRE_RE.match(tag):
+        return True, f"prerelease {tag} is on {matched}"
     if not FINAL_RE.match(tag):
         return False, f"tag {tag} is not X.Y.Z or X.Y.Z(a|b|rc)N"
     pres = []
@@ -62,7 +88,7 @@ def check(tag, main_ref, skip_testpypi, project=None):
     if not pres:
         return False, f"final {tag} has no earlier prerelease tag {tag}(a|b|rc)N"
     if skip_testpypi:
-        return True, f"final {tag} accepted with prerelease {sorted(pres)[-1]} (TestPyPI not checked)"
+        return True, f"final {tag} on {matched} accepted with prerelease {sorted(pres)[-1]} (TestPyPI not checked)"
     try:
         listed = testpypi_versions(project or project_name())
     except (URLError, OSError, ValueError) as exc:
@@ -70,16 +96,19 @@ def check(tag, main_ref, skip_testpypi, project=None):
     ok = [t for t in pres if t in listed]
     if not ok:
         return False, f"no prerelease of {tag} ({', '.join(sorted(pres))}) is listed on TestPyPI"
-    return True, f"final {tag} accepted with prerelease {sorted(ok)[-1]} on TestPyPI"
+    return True, f"final {tag} on {matched} accepted with prerelease {sorted(ok)[-1]} on TestPyPI"
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--tag", required=True, help="release tag (version without v)")
     ap.add_argument("--main-ref", default="origin/main", help="main branch ref (default origin/main)")
+    ap.add_argument("--release-ref-prefix", default="origin/release/",
+                    help="prefix of the release branch ref, X.Y.Z is appended (default origin/release/)")
     ap.add_argument("--skip-testpypi", action="store_true", help="do not query TestPyPI")
     args = ap.parse_args(argv)
-    ok, msg = check(args.tag, args.main_ref, args.skip_testpypi)
+    ok, msg = check(args.tag, args.main_ref, args.skip_testpypi,
+                    release_ref_prefix=args.release_ref_prefix)
     print(("OK: " if ok else "REFUSED: ") + msg)
     return 0 if ok else 1
 

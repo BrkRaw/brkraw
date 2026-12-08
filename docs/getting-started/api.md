@@ -52,7 +52,7 @@ This is the API equivalent of running `brkraw info` on the command line.
 
 ## Search scan parameters (CLI: `brkraw params`)
 
-Query parameters across scans or within a specific scan.
+Query the parameters of one scan; pass `scan_id` (without it nothing is searched).
 
 ```python
 params = loader.search_params(
@@ -120,7 +120,7 @@ nii = loader.convert(
 To generate a YAML preset template of hook arguments, run:
 
 ```bash
-brkraw hook preset <hook-name>
+brkraw hook preset <entry-point-name>
 ```
 
 For details, see [Hooks](../api/hook.md).

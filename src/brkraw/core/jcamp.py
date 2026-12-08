@@ -451,6 +451,89 @@ def parse_nested(s: str):
     return results
 
 
+_REPEAT_OPEN = re.compile(r"@([^\s*()<>@]*)\*\(")
+
+
+def _matching_paren(s: str, start: int) -> int:
+    """Return the index of the ')' closing the '(' at `start`, or -1."""
+    depth = 0
+    angle = False
+    i = start
+    while i < len(s):
+        ch = s[i]
+        if ch == '\\':
+            i += 2
+            continue
+        if angle:
+            if ch == '>':
+                angle = False
+        elif ch == '<':
+            angle = True
+        elif ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def expand_repeat_tokens(text: str, key: str, exceptions: List[str]) -> str:
+    """Expand every `@N*(v)` repeat token in a raw JCAMP data string.
+
+    Tokens are expanded in place, at any position and depth, so the regular
+    parser sees the full list of elements. A token whose count is not a
+    non-negative integer, or whose parentheses do not close, is left as is and
+    recorded in `exceptions` with the parameter name.
+    """
+    if '@' not in text:
+        return text
+    out: List[str] = []
+    pos = 0
+    angle = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == '\\':
+            i += 2
+            continue
+        if angle:
+            if ch == '>':
+                angle = False
+            i += 1
+            continue
+        if ch == '<':
+            angle = True
+            i += 1
+            continue
+        if ch != '@':
+            i += 1
+            continue
+        m = _REPEAT_OPEN.match(text, i)
+        if not m:
+            i += 1
+            continue
+        close = _matching_paren(text, m.end() - 1)
+        count_str = m.group(1)
+        if close < 0 or not count_str.isdigit():
+            exceptions.append(
+                f"Failed to expand repeat encoding for '{key}': "
+                f"{text[i:m.end()]!r}"
+            )
+            i = m.end()
+            continue
+        inner = text[m.end():close].strip()
+        if len(split_top_level_commas(inner)) > 1:
+            inner = f"({inner})"
+        out.append(text[pos:i])
+        out.append(" ".join([inner] * int(count_str)))
+        pos = close + 1
+        i = pos
+    out.append(text[pos:])
+    return "".join(out)
+
+
 def _parse_lines(lines: Iterable[str]) -> dict:
     """Core parser that operates on an iterable of lines."""
     params = OrderedDict()
@@ -472,6 +555,8 @@ def _parse_lines(lines: Iterable[str]) -> dict:
         if sep == "=":
             shape, data = split_shape_and_data(value)
             if isinstance(data, str):
+                if shape is not None:
+                    data = expand_repeat_tokens(data, key.lstrip('$'), exceptions)
                 data = parse_nested(data)
             params[key] = {"shape": shape, "data": data}
         else:

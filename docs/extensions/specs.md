@@ -183,7 +183,7 @@ Specification:
     - pattern: `^[a-z][a-z0-9]*(?:_[a-z0-9]+){0,3}$`
 - `version`
     - free-form string
-    - compared lexically unless pinned by rules
+    - compared by numeric segments (for example `1.10` is newer than `1.9`), not lexically, unless pinned by rules
 - `description`
     - human-readable summary
 - `category`
@@ -467,12 +467,16 @@ Those belong to:
 
 Specs produce **canonical outputs**.
 
-Context maps:
+Context maps (format v3):
 
-- are supplied at runtime
-- operate *after* spec evaluation
-- may override or extend spec outputs
-- may introduce selectors for conversion
+- sit next to the dataset and are read at runtime
+- operate *after* spec evaluation and never overwrite what the specs read
+- define new values in namespaces you name (for example `bids`)
+- choose which scans convert, how multi-frame scans split, what is added to
+  sidecars, and where files go
+
+Fields whose value is `None` are dropped from the sidecar JSON, so a spec field
+that resolves to nothing does not appear as `null`.
 
 See [Context map syntax](context-map.md) for mapping rules and schema.
 
