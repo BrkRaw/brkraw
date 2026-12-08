@@ -7,6 +7,7 @@ Addons are data files installed under a configuration root and used by:
 - metadata specs
 - rules
 - pruner specs
+- shared context maps (bases for `include`)
 - transforms referenced by specs
 
 The addon API supports installation, listing, removal, and reference resolution.
@@ -35,11 +36,13 @@ Public functions:
 - `addon.add_rule_data(rule_data, *, filename=None, source_path=None, root=None) -> List[pathlib.Path]`
 - `addon.add_spec_data(spec_data, *, filename=None, source_path=None, root=None, transforms_dir=None) -> List[pathlib.Path]`
 - `addon.add_pruner_spec_data(spec_data, *, filename=None, source_path=None, root=None) -> List[pathlib.Path]`
+- `addon.add_context_map_data(map_data, *, filename=None, source_path=None, root=None) -> List[pathlib.Path]`
 - `addon.install_defaults(root=None) -> List[pathlib.Path]`
 - `addon.list_installed(root=None) -> Dict[str, List[Dict[str, str]]]`
 - `addon.remove(filename, *, root=None, kind=None, force=False) -> List[pathlib.Path]`
 - `addon.resolve_spec_reference(use, *, category=None, version=None, root=None) -> pathlib.Path`
 - `addon.resolve_pruner_spec_reference(use, *, version=None, root=None) -> pathlib.Path`
+- `addon.resolve_context_map_reference(use, *, version=None, root=None) -> pathlib.Path`
 
 ---
 
@@ -63,6 +66,7 @@ Many functions accept `root`:
 - rule
 - spec (info_spec or metadata_spec)
 - pruner spec
+- context map (a shared map whose `__meta__.category` is `context_map`)
 
 ```python
 from brkraw.api import addon_manager as addon
@@ -109,6 +113,20 @@ installed = addon.add_pruner_spec_data(
 )
 ```
 
+Install a shared context map mapping (a base for `include`):
+
+```python
+installed = addon.add_context_map_data(
+    context_map_data,
+    filename="my_context_map.yaml",
+)
+```
+
+The map needs `__meta__.name` and `__meta__.version` so it can be included by
+name, and it must be a valid context map; an invalid one is refused. A
+dataset's own context map stays next to the dataset and is not installed. It is
+stored under the config root's `context_maps/` folder.
+
 Notes:
 
 - `filename` must end with `.yaml` or `.yml`
@@ -147,7 +165,7 @@ This is typically used when preparing a fresh configuration root.
 
 ## List installed addons
 
-List installed specs, pruner specs, rules, and transforms:
+List installed specs, pruner specs, context maps, rules, and transforms:
 
 ```python
 from brkraw.api import addon_manager as addon
@@ -160,6 +178,7 @@ Returned keys include:
 
 - `specs`
 - `pruner_specs`
+- `context_maps`
 - `rules`
 - `transforms`
 
@@ -201,8 +220,21 @@ Valid kinds:
 
 - `spec`
 - `pruner`
+- `context_map`
 - `rule`
 - `transform`
+
+### Resolve an installed context map
+
+```python
+path = addon.resolve_context_map_reference("my_context_map", version=None)
+```
+
+The name is matched against `__meta__.name` in the config root's
+`context_maps/` folder (maps added with `brkraw addon add` and maps shipped by
+hook packages). Without `version` the latest version wins; a missing name or
+version raises `FileNotFoundError`, and two files with the same version raise
+`ValueError`.
 
 ### Dependency checks and force removal
 

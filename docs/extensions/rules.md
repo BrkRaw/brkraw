@@ -11,7 +11,10 @@ not modify metadata).
 - Rule files are loaded from the config root, in **filename order**
 - Within a file, entries are evaluated **top → bottom**
 - Rules are grouped by category: `info_spec`, `metadata_spec`, `converter_hook`
-- If multiple entries match a category, the **last matching entry wins**
+- Entries are sorted by `priority` (default `0`, stable), then walked in order
+- If multiple `replace` entries match a category, the **last matching entry
+  wins**; `mode: overlay` entries add to the base instead (see
+  [Rule priority](#rule-priority))
 
 ---
 
@@ -57,6 +60,9 @@ Minimal schema:
   if: <condition>                   # required if `when` exists
   use: "<spec-or-hook>"             # required
   version: "<optional version>"     # optional (specs only)
+  priority: 0                       # optional integer, default 0
+  mode: replace                     # optional: replace (default) | overlay
+  sidecar: only                     # optional, metadata_spec overlay only
 ```
 
 - `name` (required): identifier for logging/debugging
@@ -67,6 +73,9 @@ Minimal schema:
     - for `converter_hook`: a hook name registered under `brkraw.converter_hook`
 - `version` (optional, specs only): pin a spec version; if omitted, the latest
   version is selected
+- `priority` (optional): integer sort key, see [Rule priority](#rule-priority)
+- `mode` (optional): `replace` (default) or `overlay` (spec categories only)
+- `sidecar` (optional): `only`, valid on a `metadata_spec` overlay
 - `when` (optional): variable bindings (see next section)
 - `if` (required when `when` exists): match condition (operators below)
 
@@ -199,7 +208,9 @@ Interpretation:
   `default` for `info_spec` (unless later rules override it).
 
 Recommendation: put a default entry **first**, and more specific overrides
-after it (because the last matching entry wins).
+after it (because the last matching entry wins). The bundled default rule
+(`00_default.yaml`) uses `priority: -100`, so it sorts before any rule that
+leaves `priority` at `0`.
 
 ---
 

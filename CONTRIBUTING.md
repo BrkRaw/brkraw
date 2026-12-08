@@ -3,7 +3,7 @@
 Thanks for your interest in contributing to BrkRaw.
 
 Please start with the contribution guide:
-https://brkraw.github.io/contrib/contribution.html
+https://brkraw.github.io/dev/contributing.html
 
 ## Release branches
 

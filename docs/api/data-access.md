@@ -36,9 +36,9 @@ object so you can access common conversion/inspection pieces directly.
 
 Typical helpers on a scan:
 
-- `scan.get_dataobj(reco_id=None)` → reconstructed NumPy array(s)
+- `scan.get_dataobj(reco_id=None, axis=None, frames=None)` → reconstructed NumPy array(s); `axis` names a frame axis (`echo`, `cycle` ...) or a data axis number of 3 or more, and `frames` selects frames on it (an int picks one frame and removes the axis, a list keeps the axis, `"start:stop[:step]"` is a slice)
 - `scan.get_affine(reco_id=None, space="subject_ras", ...)` → affine matrix/matrices
-- `scan.get_nifti1image(reco_id=None, ...)` → `nibabel.nifti1.Nifti1Image`
+- `scan.get_nifti1image(reco_id, dataobjs, affines, ...)` → `nibabel.nifti1.Nifti1Image`; `reco_id`, `dataobjs` and `affines` are required here (pass the results of `get_dataobj` and `get_affine`), while `scan.convert(...)` does these steps for you
 - `scan.convert(reco_id=None, ...)` → output object(s) supporting `to_filename`
 - `scan.get_metadata(reco_id=None, ...)` → metadata mapping for sidecars/specs
 - `scan.search_params(key, file=..., reco_id=...)` → parameter search results

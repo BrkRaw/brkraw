@@ -319,7 +319,10 @@ Hook docs shipped via `brkraw_hook.yaml` (`docs:` or `readme:`) should include:
 
 A package that adds fields on top of another package's spec should ship its
 `info_spec` or `metadata_spec` rule with `mode: overlay` and a `priority`
-higher than the packages it builds on. See
+higher than the packages it builds on. The bundled default rule has priority
+`-100`, so a package rule at the default `0` already sorts after it. A later
+`replace` rule at equal or higher priority drops the overlays collected before
+it, so give a base rule a lower priority than the overlays that extend it. See
 [Rules](../extensions/rules.md) for the merge semantics. Overlay is not
 allowed on `converter_hook` rules.
 

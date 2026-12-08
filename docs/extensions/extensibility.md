@@ -11,6 +11,11 @@ BrkRaw separates concerns into three layers:
 
 This lets you compose behavior without modifying core code.
 
+Specs compose in two ways. A `replace` rule selects the base spec for a scan.
+Rules with `mode: overlay` add specs on top of that base, merged field by
+field in `priority` order, and a `metadata_spec` overlay with `sidecar: only`
+owns the sidecar metadata. See [Rule syntax](rules.md#overlay-mode).
+
 ---
 
 ## Extension points

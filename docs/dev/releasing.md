@@ -6,45 +6,47 @@ repositories follow the same template.
 
 ## Release flow
 
-1. Open a release pull request labelled `release`. Bump the version with
-   `scripts/release_prep.py`. It also refreshes `CITATION.cff`, the README
-   citation, `RELEASE_NOTES.md` and `docs/dev/contributors.md` (through
-   `scripts/update_contributors.py`). `release_prep.py` has a dry-run mode.
-2. Merge to `main`. `release_on_merge.yml` tags the merge commit with the bare
-   version (no `v` prefix), after `scripts/verify_release_version.py` confirms
-   that the tag equals the package version.
-3. `release.yml` runs by `workflow_dispatch` only (there is no tag-push
-   trigger) and creates the GitHub Release. Tags with an `a`, `b` or `rc`
-   suffix are marked as prereleases.
-4. `publish.yml` publishes with PyPI trusted publishing (OIDC, no API tokens).
-   The workflow file name must stay `publish.yml` because the trusted
-   publishers are registered for it.
-5. Docs are deployed only for final releases. Every pull request that touches
-   docs runs a strict docs build (`docs-check.yml`).
-
-## Release branches
-
-Each version can be released from its own branch, `release/X.Y.Z`. Releases
-may come from `release/X.Y.Z` or from `main`; the flow from `main` keeps
-working until every repository uses the branch flow.
+Every version is released from its own branch, `release/X.Y.Z`. `main` receives
+only final releases (see below).
 
 1. Create `release/X.Y.Z` from `main`. For a patch line, create it from the
    `X.Y.(Z-1)` tag. The owner may also name another earlier tag as the base
    (for example `release/0.5.0` from the tag `0.5.0b9`).
 2. Changes for that version reach the branch only by pull request.
-3. Tag prereleases `X.Y.ZaN`, `X.Y.ZbN` or `X.Y.ZrcN` on `release/X.Y.Z`. They
-   are published as GitHub pre-releases and to TestPyPI.
-4. Tag the final `X.Y.Z` on `release/X.Y.Z`. It is published to PyPI. A final
-   tag needs an earlier prerelease tag of the same version as an ancestor.
-5. Merge `release/X.Y.Z` to `main` by pull request, then delete the branch.
+3. Open the release pull request labelled `release` with
+   `scripts/release_pr.py --repo BrkRaw/brkraw --version X.Y.Z` (run it on the
+   fork branch `release/X.Y.Z`; `--dry-run` prints the plan). It refreshes the
+   contributors list, runs `scripts/release_prep.py` (version, `CITATION.cff`,
+   README citation, `RELEASE_NOTES.md` heading), runs the tests, commits,
+   pushes the branch only (never a tag) and opens the PR. `release_prep.py`
+   has its own dry-run mode.
+4. After the merge, `release_on_merge.yml` (it runs on pushes to `main` and to
+   `release/**`) tags the tip of the pushed branch with the bare version (no
+   `v` prefix), after `scripts/verify_release_version.py` confirms that the tag
+   equals the package version. Tag prereleases `X.Y.ZaN`, `X.Y.ZbN` or
+   `X.Y.ZrcN` on `release/X.Y.Z`; they are published as GitHub pre-releases
+   and to TestPyPI.
+5. Tag the final `X.Y.Z` on `release/X.Y.Z`. It is published to PyPI. A final
+   tag needs an earlier prerelease tag of the same version as an ancestor, and
+   that prerelease must be listed on TestPyPI.
+6. Merge `release/X.Y.Z` to `main` by pull request, then delete the branch.
+
+`release.yml` runs by `workflow_dispatch` only (there is no tag-push trigger)
+and creates the GitHub Release; tags with an `a`, `b` or `rc` suffix are marked
+as prereleases. `publish.yml` publishes with PyPI trusted publishing (OIDC, no
+API tokens); the workflow file name must stay `publish.yml` because the trusted
+publishers are registered for it. Docs are deployed only for final releases.
+Every pull request that touches docs runs a strict docs build
+(`docs-check.yml`).
 
 `scripts/check_release_ref.py` guards `release.yml` and `publish.yml`. It
 accepts a tag whose commit is on `origin/release/X.Y.Z` (X.Y.Z is the base
 version of the tag, so `0.5.0b2` and `0.5.0` both map to `release/0.5.0`) or
-on the main ref. `--release-ref-prefix` changes the default prefix
-`origin/release/`. When the release branch does not exist (for example after
-it was deleted), only `main` is checked. `release_on_merge.yml` also runs on
-pushes to `release/**` and tags the tip of the pushed branch.
+on the main ref. For a final tag it also requires a prerelease tag of the same
+version that is listed on TestPyPI (`--skip-testpypi` turns that query off).
+`--release-ref-prefix` changes the default prefix `origin/release/`. When the
+release branch does not exist (for example after it was deleted), only `main`
+is checked.
 
 ## Main keeps only final releases
 

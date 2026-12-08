@@ -107,14 +107,16 @@ tags and publish packages.
 **Branches**
 
 - Work on `feat/<topic>`, `fix/<topic>`, `docs/<topic>` or `test/<topic>`,
-  branched from the fork's `main`.
-- Open a pull request into the fork's `main`. Merge it as soon as CI and review
-  pass. The fork's `main` is always the next release candidate, so packages
-  that depend on brkraw (viewer, hooks) can test against it.
-- `release/<version>` holds only the version bump and the release-note heading.
-  It is the only kind of branch proposed to `BrkRaw/brkraw`.
-- After the upstream merge, fast-forward the fork's `main` to `upstream/main`
-  so both stay the same.
+  branched from the release branch of the version you target,
+  `release/<version>` (see [Releasing](releasing.md)).
+- Open a pull request into that `release/<version>` branch. Merge it as soon as
+  CI and review pass. The release branch is the next release candidate, so
+  packages that depend on brkraw (viewer, hooks) can test against it.
+- `main` holds only the last final release. Prereleases (`aN`, `bN`, `rcN`)
+  are tags on `release/<version>` and never reach `main`; the CI job
+  `main-final-only` rejects a prerelease version in a pull request to `main`.
+- After the final tag, `release/<version>` is merged to `main` by pull request
+  and deleted. Then fast-forward the fork's `main` to `upstream/main`.
 
 **Release notes**
 
@@ -130,8 +132,8 @@ tags and publish packages.
 
 **Tests**
 
-- CI runs `tests/` (synthetic data only) on every push and pull request that
-  touches `src/`, `tests/`, `scripts/` or `pyproject.toml`.
+- CI runs `tests/` (synthetic data only) on every pull request and on pushes
+  to `main` and `import/**` (there is no paths filter), on Python 3.8 to 3.12.
 - By hand, before every release candidate and release: the real-data checks in
   `scripts/validate/` (task `Validate: real data (manual)`). brkraw-viewer also
   has a manual GUI smoke test.
@@ -264,12 +266,15 @@ tools across labs and projects.
 
 ## Release and publishing (GitHub Actions)
 
-A release is one pull request from the fork branch `release/<version>` into
-`BrkRaw/brkraw` `main`. Merging it with the `release` label does the rest.
+A release follows the `release/<version>` model described in
+[Releasing](releasing.md). `main` receives only final versions.
 
-1. Run the real-data checks (`Validate: real data (manual)`) on the fork's
-   `main`, and make sure the notes have an `## Unreleased` section.
-2. Create the branch: `git switch -c release/<version> origin/main`.
+1. Run the real-data checks (`Validate: real data (manual)`) on the release
+   branch, and make sure the notes have an `## Unreleased` section.
+2. Work for the version reaches `release/<version>` only by pull request. For a
+   new minor or major version create the branch from `main`
+   (`git switch -c release/<version> origin/main`); for a patch line create it
+   from the previous `X.Y.(Z-1)` tag.
 3. Run `Release: open upstream PR (dry run)` and read the plan. It writes no
    file and uses no network.
 4. Run `Release: open upstream PR (--repo BrkRaw/brkraw)`
@@ -279,23 +284,29 @@ A release is one pull request from the fork branch `release/<version>` into
    contributors list, runs `release_prep.py`, runs `pytest -q tests`, makes one
    commit, pushes the branch only
    (`git push --no-follow-tags origin HEAD:refs/heads/release/<version>`),
-   opens the PR on `BrkRaw/brkraw` and adds the `release` label (also for
-   `a`/`b`/`rc` versions).
+   opens the PR on `BrkRaw/brkraw` (base `main` unless `--base` names another
+   branch) and adds the `release` label (also for `a`/`b`/`rc` versions).
 5. Review the PR and wait for CI. Merge it with a merge commit, not squash or
    rebase: `gh pr merge <number> --repo BrkRaw/brkraw --merge`.
-6. The workflows then run on `BrkRaw/brkraw` by themselves:
+6. The workflows then run on `BrkRaw/brkraw` by themselves. They run on pushes
+   to `main` and to `release/**`:
    - `Release On Merge` finds the PR of the merge commit, requires the
      `release` label and a change to `src/brkraw/__init__.py`, checks that the
      tag equals `__version__` (`scripts/verify_release_version.py`), tags the
-     merge commit and starts `Create Release`.
-   - `Create Release` checks the tag again, creates the GitHub release with
-     `RELEASE_NOTES.md` as its text (a pre-release for `a`, `b` and `rc`),
-     posts it in the Discussions category "Announcements" if that exists, and
-     starts `Publish Package` (TestPyPI for a pre-release, PyPI otherwise). For
-     a final release it also starts `Deploy Docs`.
+     tip of the pushed branch and starts `Create Release`. On `main` it never
+     tags a prerelease version.
+   - `Create Release` checks the tag again with
+     `scripts/check_release_ref.py` (a prerelease tag must be on
+     `origin/release/X.Y.Z`; a final tag needs a prerelease of the same
+     version on TestPyPI), creates the GitHub release with `RELEASE_NOTES.md`
+     as its text (a pre-release for `a`, `b` and `rc`), posts it in the
+     Discussions category "Announcements" if that exists, and starts
+     `Publish Package` (TestPyPI for a pre-release, PyPI otherwise). For a
+     final release it also starts `Deploy Docs`.
    - `Publish Package` checks the tag once more, builds, runs `twine check`
      and publishes with trusted publishing.
-7. Fast-forward the fork: `git fetch upstream --tags`,
+7. After the final tag, merge `release/<version>` to `main` by pull request,
+   delete the branch, then fast-forward the fork: `git fetch upstream --tags`,
    `git switch main`, `git merge --ff-only upstream/main`,
    `git push origin main`.
 

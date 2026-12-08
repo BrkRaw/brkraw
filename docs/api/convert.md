@@ -232,6 +232,16 @@ Example: generate a sidecar payload (you write JSON yourself):
 from pathlib import Path
 import json
 
-meta = loader.get_metadata(3, reco_id=1)
-Path("scan3.json").write_text(json.dumps(meta or {}, indent=2), encoding="utf-8")
+from brkraw.specs.remapper import drop_none
+
+meta = loader.get_metadata(3, reco_id=1, for_sidecar=True)
+payload = drop_none(meta or {})
+Path("scan3.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 ```
+
+`for_sidecar=True` builds the metadata from the overlays marked
+`sidecar: only` alone when any is selected (for example a BIDS package);
+otherwise it returns the full merged spec. `brkraw convert -c` also drops
+`None` values before it writes the JSON, which `drop_none` does here. Values
+that are not JSON-native (NumPy types and similar) need conversion first; the
+CLI does that too.

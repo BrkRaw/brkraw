@@ -4,7 +4,7 @@ Manage converter hook packages installed in the Python environment.
 
 Hook packages extend conversion behavior via entry points in the
 `brkraw.converter_hook` group. A hook package may also ship addon assets
-(specs, rules, pruner specs, transforms) via a `brkraw_hook.yaml` manifest.
+(specs, rules, pruner specs, context maps, transforms) via a `brkraw_hook.yaml` manifest.
 
 The hook API supports discovery, installation of packaged assets into the
 configuration root, and uninstallation with dependency checks.
@@ -63,11 +63,12 @@ Scan objects are still important, but mainly for **hook development**:
 
 A converter hook is a Python package that:
 
-   1. Exposes one or more entry points under the `brkraw.converter_hook` group.
+1. Exposes one or more entry points under the `brkraw.converter_hook` group.
 2. Optionally ships a manifest file named `brkraw_hook.yaml` or `brkraw_hook.yml`.
 3. The manifest may list addon assets to install into the configuration root:
    - specs
    - pruner_specs
+   - context_maps
    - rules
    - transforms
 
@@ -180,6 +181,7 @@ from brkraw.api import hook_manager as hook
 name, removed, module_missing = hook.uninstall_hook("my-hook-package")
 print(name)
 print(removed["specs"])
+print(removed["context_maps"])
 print(removed["rules"])
 print("Python module missing:", module_missing)
 ```
@@ -189,6 +191,7 @@ Behavior:
 - if the hook is not installed (no registry entry), uninstallation fails with `LookupError`
 - removed files are unlinked if present
 - missing files are ignored (no error)
+- context maps installed by the hook (under `context_maps/<namespace>/`) are removed too
 - the return value includes `module_missing`, which is `True` when the hook's
   entrypoint cannot be found in the current Python environment (package may have
   already been uninstalled).

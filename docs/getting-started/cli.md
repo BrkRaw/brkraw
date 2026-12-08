@@ -34,13 +34,14 @@ brkraw info /path/to/study --show-reco
 Search acquisition or reconstruction parameters from ParaVision parameter files
 (e.g. `method`, `acqp`, `visu_pars`, `reco`).
 
-Search for a parameter key across the study:
+Search for a parameter key in one scan (a scan ID is needed; with only a study
+path the result is `(none)`):
 
 ```bash
-brkraw params /path/to/study -k PVM_RepetitionTime
+brkraw params /path/to/study -k PVM_RepetitionTime -s 3
 ```
 
-Limit the search to a specific scan:
+Select the scan with `-s` / `--scan-id`; the long form is the same:
 
 ```bash
 brkraw params /path/to/study -k PVM_RepetitionTime --scan-id 3
@@ -55,7 +56,7 @@ brkraw params /path/to/study -k PVM_RepetitionTime --scan-id 3 --reco-id 1
 Restrict the search to specific parameter files:
 
 ```bash
-brkraw params /path/to/study -k PVM_RepetitionTime --file method acqp
+brkraw params /path/to/study -k PVM_RepetitionTime -s 3 --file method acqp
 ```
 
 This command is useful for inspecting protocol settings and understanding
