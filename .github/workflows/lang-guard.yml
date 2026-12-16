@@ -1,0 +1,23 @@
+# Giljoby language guard (design 3.1, layer 3): no Hangul in the tree, the pushed or proposed commit range
+# (content, paths, messages, author and committer names) or the branch and tag names. Harness-owned: copied from
+# the giljoby release, do not edit here. Make the `lang-guard` check required on every protected branch.
+name: lang-guard
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lang-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Zero-Hangul check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 .giljoby/lang_guard.py ci --base "$BASE" --head "$HEAD_SHA" --ref "${GITHUB_HEAD_REF:-$GITHUB_REF}"
