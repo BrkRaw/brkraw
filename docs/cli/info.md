@@ -62,6 +62,16 @@ The echo time (TE) shown for a scan is read from `ACQ_echo_time`.
 
 ---
 
+## Raw-data-only scans
+
+A scan folder that holds `method`, `acqp` and raw data (`fid` or `rawdata.job*`) but no
+image reconstruction (no `2dseq` or `visu_pars`) is a raw-data-only scan, for example a
+SORDINO acquisition stored before reconstruction. `brkraw info` lists such a scan with the
+other scans and adds the line `Raw data only: yes (no 2dseq/visu_pars; no reconstruction)`
+to its entry. It has no `Reco(s)` block, since there is no reco to describe.
+
+Converting such a scan needs a reconstruction hook. See [convert](convert.md#raw-data-only-scans).
+
 ## Config Root Override
 
 Some formatting defaults (for example output width) are read from the config root.

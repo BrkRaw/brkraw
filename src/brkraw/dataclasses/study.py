@@ -24,6 +24,7 @@ class LazyScan:
     fs: DatasetFS
     scan_id: int
     scan_root: str
+    raw_only: bool = False
     _scan: Optional[Scan] = field(default=None, init=False, repr=False)
 
     def materialize(self) -> Scan:
@@ -34,6 +35,7 @@ class LazyScan:
                 self.scan_root,
             )
             self._scan = Scan.from_fs(self.fs, self.scan_id, self.scan_root)
+            self._scan.raw_only = self.raw_only
         return self._scan
 
     def __getattr__(self, name: str):
@@ -88,9 +90,21 @@ class Study(DatasetNode):
         """
         studies: Dict[str, "Study"] = {}
         scan_ok_cache: Dict[str, bool] = {}
+        # Listings kept for the raw-data-only pass: scan folders that hold method and
+        # acqp, and their pdata/<reco> folders.
+        scan_listing: Dict[str, List[str]] = {}
+        pdata_listing: Dict[str, Dict[str, List[str]]] = {}
 
         for dirpath, _, filenames in fs.walk(sort_entries=False):
             rel = fs.strip_anchor(dirpath)
+
+            rel_parts = [p for p in rel.split("/") if p]
+            if rel_parts and rel_parts[-1].isdigit():
+                if "method" in filenames and "acqp" in filenames:
+                    scan_listing["/".join(rel_parts)] = list(filenames)
+                if len(rel_parts) >= 3 and rel_parts[-2] == "pdata" and rel_parts[-3].isdigit():
+                    owner = "/".join(rel_parts[:-2])
+                    pdata_listing.setdefault(owner, {})[rel_parts[-1]] = list(filenames)
 
             if "2dseq" not in filenames or "visu_pars" not in filenames:
                 continue
@@ -135,6 +149,32 @@ class Study(DatasetNode):
             if scan_id not in study.scans:
                 # Defer Scan.from_fs(...) until the scan is actually accessed.
                 study.scans[scan_id] = LazyScan(fs=fs, scan_id=scan_id, scan_root=scan_root)
+
+        # Raw-data-only pass: a scan folder with method, acqp and fid or rawdata.job*
+        # but no image reco. The raw/image rule is classify_scans (specs.pruner.logic).
+        if scan_listing:
+            from ..specs.pruner.logic import classify_scans
+
+            for scan_root, names in scan_listing.items():
+                parts = [p for p in scan_root.split("/") if p]
+                scan_id = int(parts[-1])
+                study_root = "/".join(parts[:-1])
+                known = studies.get(study_root)
+                if known is not None and scan_id in known.scans:
+                    continue
+                label = str(scan_id)
+                relpaths = [f"{label}/{n}" for n in names]
+                for reco_name, reco_files in pdata_listing.get(scan_root, {}).items():
+                    relpaths.extend(f"{label}/pdata/{reco_name}/{n}" for n in reco_files)
+                if classify_scans(relpaths).get(label) != "raw":
+                    continue
+                study = known
+                if study is None:
+                    study = cls(fs=fs, relroot=study_root, scans={})
+                    studies[study_root] = study
+                study.scans[scan_id] = LazyScan(
+                    fs=fs, scan_id=scan_id, scan_root=scan_root, raw_only=True
+                )
 
         return [studies[k] for k in sorted(studies.keys())]
 

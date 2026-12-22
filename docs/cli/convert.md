@@ -134,6 +134,26 @@ shows the reason and asks `Proceed anyway with max_memory_gb=... for scan N? [y/
 the scan fails with the message, as any other conversion error; give the value
 with `-H sordino:max_memory_gb=...` to run it.
 
+## Raw-data-only scans
+
+A raw-data-only scan has `method`, `acqp` and raw data (`fid` or `rawdata.job*`) but no
+`2dseq` or `visu_pars`. `brkraw info` shows it with `Raw data only: yes`. BrkRaw core cannot
+reconstruct an image from it, so `brkraw convert` refuses it unless a converter hook covers it.
+
+A hook covers a raw-data-only scan when its `converter_hook` has a `convert` callable and
+declares `raw_only: True` (a bool). A reconstruction hook such as `brkraw-sordino` does this.
+The hook's `convert` is then called without `dataobj` and `affine` and does the reconstruction itself.
+
+When the scan has no such hook:
+
+- each refused scan logs `scan N has raw data only (no 2dseq/visu_pars); a reconstruction hook is needed to convert it.`
+- with scans named by `-s`: nothing is written and the command exits 2.
+- when all scans are converted (no `-s`, or `--batch`): the other scans are converted, the refused
+  ones are skipped, and the command still exits 2. If no convertible scan is left, nothing is written
+  and it exits 2.
+
+`loader.convert()` in Python raises `RawOnlyScanError` (a `ValueError`) in the same case.
+
 ## NIfTI header
 
 | Option | Meaning |

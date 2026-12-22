@@ -3,8 +3,9 @@ from __future__ import annotations
 import os
 import logging
 import shutil
+import time
 from pathlib import Path
-from typing import Any, Dict, Optional, Union, Sequence
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union, Sequence
 
 from . import config
 
@@ -115,6 +116,84 @@ def get_info(
         res["entries"] = entries
 
     return res
+
+
+def scan_entries(
+    root: Optional[Union[str, Path]] = None,
+    path: Optional[Union[str, Path]] = None,
+    *,
+    budget_s: float = 0.0,
+    clock: Callable[[], float] = time.monotonic,
+) -> Tuple[Dict[str, Any], bool]:
+    """Cheap one-pass measurement for the pre-command size check.
+
+    Same ``path`` and ``entries`` shape as ``get_info(by_entry=True)`` (entry sizes
+    do not follow links), but one ``os.scandir`` pass, links never followed, only
+    ``DirEntry.stat(follow_symlinks=False)`` on regular files. Stops after
+    ``budget_s`` seconds (0 = no limit). Returns ``(info, partial)``; when
+    ``partial`` is True the sizes are lower bounds.
+    """
+    cache_path = Path(path) if path is not None else config.cache_dir(root)
+    info: Dict[str, Any] = {"path": cache_path, "size": 0, "count": 0, "entries": []}
+    if not cache_path.exists():
+        return info, False
+    deadline = (clock() + budget_s) if budget_s and budget_s > 0 else None
+    partial = False
+    entries: List[Dict[str, Any]] = []
+    files_entry = {"name": FILES_ENTRY, "path": cache_path, "is_dir": False, "size": 0, "count": 0}
+    has_files_entry = False
+    try:
+        top = list(os.scandir(str(cache_path)))
+    except OSError:
+        return info, False
+    top.sort(key=lambda e: e.name)
+    for item in top:
+        if deadline is not None and clock() >= deadline:
+            partial = True
+            break
+        try:
+            is_real_dir = item.is_dir(follow_symlinks=False)
+        except OSError:
+            is_real_dir = False
+        if not is_real_dir:
+            has_files_entry = True
+            try:
+                if item.is_file(follow_symlinks=False):
+                    files_entry["size"] += item.stat(follow_symlinks=False).st_size
+                    files_entry["count"] += 1
+            except OSError:
+                pass
+            continue
+        size = 0
+        count = 0
+        stack = [item.path]
+        while stack:
+            if deadline is not None and clock() >= deadline:
+                partial = True
+                break
+            try:
+                with os.scandir(stack.pop()) as it:
+                    for child in it:
+                        try:
+                            if child.is_dir(follow_symlinks=False):
+                                stack.append(child.path)
+                            elif child.is_file(follow_symlinks=False):
+                                size += child.stat(follow_symlinks=False).st_size
+                                count += 1
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        entries.append({"name": item.name, "path": Path(item.path), "is_dir": True,
+                        "size": size, "count": count})
+        if partial:
+            break
+    if has_files_entry:
+        entries.append(files_entry)
+    info["entries"] = entries
+    info["size"] = sum(e["size"] for e in entries)
+    info["count"] = sum(e["count"] for e in entries)
+    return info, partial
 
 
 def clear(

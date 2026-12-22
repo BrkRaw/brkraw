@@ -4,6 +4,10 @@ from collections.abc import Mapping
 from typing import Any, List
 
 CONVERTER_KEYS = {"get_dataobj", "get_affine", "convert"}
+# Flag keys: a bool, not a callable. raw_only=True declares that the hook's convert reconstructs
+# raw-data-only scans (no 2dseq/visu_pars).
+# frame_range=True declares that the hook's get_dataobj returns only the asked frames itself.
+CONVERTER_FLAG_KEYS = {"raw_only", "frame_range"}
 
 
 def validate_hook(hook: Any, *, raise_on_error: bool = True) -> List[str]:
@@ -12,6 +16,10 @@ def validate_hook(hook: Any, *, raise_on_error: bool = True) -> List[str]:
         errors.append("converter_hook: must be a mapping.")
     else:
         for key, value in hook.items():
+            if key in CONVERTER_FLAG_KEYS:
+                if not isinstance(value, bool):
+                    errors.append(f"converter_hook[{key!r}]: must be a bool.")
+                continue
             if key not in CONVERTER_KEYS:
                 errors.append(f"converter_hook: invalid key {key!r}.")
             if not callable(value):

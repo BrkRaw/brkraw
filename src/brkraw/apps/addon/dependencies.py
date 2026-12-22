@@ -311,8 +311,33 @@ def select_latest(records: List[Dict[str, Any]]) -> Dict[str, Any]:
     return best
 
 
+_SPEC_META_CACHE: Dict[Tuple[str, int, int], Dict[str, str]] = {}
+
+
+def clear_spec_meta_cache() -> None:
+    """Forget cached spec metadata (for tests)."""
+    _SPEC_META_CACHE.clear()
+
+
 def load_spec_meta(path: Path) -> Dict[str, str]:
-    """Load __meta__ name/description from a spec file."""
+    """Load __meta__ name/description from a spec file.
+
+    Parsed once per process for each path and (mtime, size) stamp.
+    """
+    try:
+        st = path.stat()
+        key: Optional[Tuple[str, int, int]] = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    if key is not None and key in _SPEC_META_CACHE:
+        return dict(_SPEC_META_CACHE[key])
+    out = _load_spec_meta_uncached(path)
+    if key is not None:
+        _SPEC_META_CACHE[key] = dict(out)
+    return out
+
+
+def _load_spec_meta_uncached(path: Path) -> Dict[str, str]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         return {}

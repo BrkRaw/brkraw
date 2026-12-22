@@ -212,6 +212,60 @@ hook.uninstall_hook("my-hook-package", force=True)
 
 ---
 
+## Frame range and raw layout
+
+```python
+from brkraw.api import supports_frame_range, raw_layout
+```
+
+- `supports_frame_range(scan) -> bool`: True when `get_dataobj(axis=, frames=)` on this
+  scan returns only the asked frames cheaply. True for a scan without a converter hook
+  and for a hook without a `get_dataobj` override. For a hook with a `get_dataobj`
+  override it is True only when the hook declares `frame_range: True`. See
+  [Frame ranges](../dev/hook-packages.md#frame-ranges).
+- `raw_layout(scan, reco_id=None) -> dict`: describes the stored 2dseq without reading
+  its data (read-only). `reco_id=None` uses the lowest available reco. Raises
+  `ValueError` when the scan has no reco or the reco has no resolvable dtype or shape,
+  and `FileNotFoundError` when it has no 2dseq.
+
+Keys of the returned dict:
+
+| Key | Meaning |
+| --- | --- |
+| `dtype` | numpy dtype string with byte order, for example `"<i2"` |
+| `shape` | shape brkraw reshapes the stream to |
+| `order` | `"F"` (Fortran order) |
+| `offset` | bytes from the start of the stream (0 for 2dseq) |
+| `frame_axis` | index of the cycle axis, `None` without cycles |
+| `num_frames` | number of cycles (1 without cycles) |
+| `bytes_per_frame` | bytes of one frame |
+| `slope` | scale slope, a scalar or one value per frame as the reco lists them |
+| `offset_value` | scale offset, a scalar or one value per frame |
+| `source` | `"2dseq"` |
+| `source_path` | absolute file path for a plain folder study, else `None` |
+| `source_member` | member name inside a zip or `.PvDatasets` archive, else `None` |
+| `source_size` | size in bytes of the file, or of the archive |
+| `source_mtime_ns` | modification time (ns) of the file, or of the archive |
+| `source_member_size` | archive only: uncompressed size of the member |
+| `source_member_crc` | archive only: CRC of the member |
+
+The last two keys exist only for an archive. The values are those brkraw reads the data with.
+
+```python
+from brkraw.api import raw_layout, supports_frame_range
+
+layout = raw_layout(scan)
+if layout["source_path"] is not None:
+    import numpy as np
+    data = np.memmap(layout["source_path"], dtype=layout["dtype"], mode="r",
+                     shape=tuple(layout["shape"]), order=layout["order"],
+                     offset=layout["offset"])
+if supports_frame_range(scan):
+    first = scan.get_dataobj(axis=-1, frames=0)
+```
+
+---
+
 ## Design notes
 
 - Hook discovery reads entry points from the Python environment.

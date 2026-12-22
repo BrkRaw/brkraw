@@ -2,14 +2,40 @@ from __future__ import annotations
 
 from pathlib import Path
 from collections.abc import Mapping
+import copy
 import inspect
 import re
 from types import ModuleType
 from typing import Any, Callable, Optional, List, Dict, Tuple, Set, Union, Iterable
 import yaml
-from .validator import validate_spec
+from .validator import validate_spec, clear_validation_cache
 
 _MISSING = object()
+
+
+_SPEC_CACHE: Dict[Path, Tuple[Any, Dict[str, Any], List[Path]]] = {}
+_TRANSFORMS_CACHE: Dict[Tuple[Path, int, int], Dict[str, Callable[[Any], Any]]] = {}
+
+
+def clear_spec_cache() -> None:
+    """Forget cached specs, transforms and validation results (for tests)."""
+    _SPEC_CACHE.clear()
+    _TRANSFORMS_CACHE.clear()
+    clear_validation_cache()
+    from ...apps.addon.dependencies import clear_spec_meta_cache
+
+    clear_spec_meta_cache()
+
+
+def _stamp_files(files: Iterable[Path]) -> Optional[Tuple[Tuple[Path, int, int], ...]]:
+    out = []
+    for item in files:
+        try:
+            st = item.stat()
+        except OSError:
+            return None
+        out.append((item, st.st_mtime_ns, st.st_size))
+    return tuple(out)
 
 
 def _load_transforms_from_source(src: str) -> Dict[str, Callable[[Any], Any]]:
@@ -68,8 +94,14 @@ def _collect_transforms_paths(spec: Dict[str, Any], spec_path: Path) -> List[Pat
     return paths
 
 
-def _load_spec_data(spec_path: Path, stack: Set[Path]) -> Tuple[Dict[str, Any], List[Path]]:
+def _load_spec_data(
+    spec_path: Path,
+    stack: Set[Path],
+    files: Optional[List[Path]] = None,
+) -> Tuple[Dict[str, Any], List[Path]]:
     spec_path = spec_path.resolve()
+    if files is not None:
+        files.append(spec_path)
     if spec_path in stack:
         raise ValueError(f"Circular spec include detected: {spec_path}")
     if spec_path.suffix not in (".yaml", ".yml"):
@@ -101,7 +133,7 @@ def _load_spec_data(spec_path: Path, stack: Set[Path]) -> Tuple[Dict[str, Any], 
             inc_path = Path(item)
             if not inc_path.is_absolute():
                 inc_path = (spec_path.parent / inc_path).resolve()
-            inc_spec, inc_transforms = _load_spec_data(inc_path, stack)
+            inc_spec, inc_transforms = _load_spec_data(inc_path, stack, files)
             transforms_paths.extend(inc_transforms)
             for key, value in inc_spec.items():
                 if key == "__meta__":
@@ -128,6 +160,38 @@ def _load_spec_data(spec_path: Path, stack: Set[Path]) -> Tuple[Dict[str, Any], 
         stack.remove(spec_path)
 
 
+def _load_spec_data_cached(spec_path: Path) -> Tuple[Dict[str, Any], List[Path]]:
+    key = spec_path.resolve()
+    entry = _SPEC_CACHE.get(key)
+    if entry is not None:
+        stamps, spec, transforms_paths = entry
+        if _stamp_files(f for f, _, _ in stamps) == stamps:
+            return copy.deepcopy(spec), list(transforms_paths)
+        _SPEC_CACHE.pop(key, None)
+    files: List[Path] = []
+    spec, transforms_paths = _load_spec_data(spec_path, set(), files)
+    unique = list(dict.fromkeys(files))
+    stamps = _stamp_files(unique)
+    if stamps is not None:
+        _SPEC_CACHE[key] = (stamps, copy.deepcopy(spec), list(transforms_paths))
+    return spec, transforms_paths
+
+
+def _load_transforms_cached(path: Path) -> Dict[str, Callable[[Any], Any]]:
+    try:
+        st = path.stat()
+    except OSError:
+        return _load_transforms_from_source(path.read_text(encoding="utf-8"))
+    key = (path, st.st_mtime_ns, st.st_size)
+    cached = _TRANSFORMS_CACHE.get(key)
+    if cached is None:
+        for old in [k for k in _TRANSFORMS_CACHE if k[0] == path]:
+            _TRANSFORMS_CACHE.pop(old, None)
+        cached = _load_transforms_from_source(path.read_text(encoding="utf-8"))
+        _TRANSFORMS_CACHE[key] = cached
+    return dict(cached)
+
+
 def load_spec(
     spec_source: Union[str, Path],
     *,
@@ -147,7 +211,7 @@ def load_spec(
         including sources referenced via ``__meta__.include``.
     """
     spec_path = Path(spec_source)
-    spec, transforms_paths = _load_spec_data(spec_path, set())
+    spec, transforms_paths = _load_spec_data_cached(spec_path)
     transforms_path: List[Path] = []
     if transforms_paths:
         seen: Set[Path] = set()
@@ -164,8 +228,7 @@ def load_spec(
         return spec, transforms
 
     for path in transforms_path:
-        transforms_text = path.read_text(encoding="utf-8")
-        transforms.update(_load_transforms_from_source(transforms_text))
+        transforms.update(_load_transforms_cached(path))
     return spec, transforms
 
 

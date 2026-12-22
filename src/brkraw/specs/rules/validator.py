@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, List, Dict, Optional
+from functools import lru_cache
 from importlib import resources
 
 try:
@@ -15,6 +16,7 @@ from ...core.entrypoints import list_entry_points
 
 CONVERTER_GROUP = "brkraw.converter_hook"
 
+@lru_cache(maxsize=None)
 def _load_schema() -> Dict[str, Any]:
     if __package__ is None:
         raise RuntimeError("Package context required to load rules schema.")

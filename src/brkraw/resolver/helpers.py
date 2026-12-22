@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+from ..core.parameters import Parameters
 from typing import TYPE_CHECKING, Union, Tuple, List, Any
 if TYPE_CHECKING:
     from ..dataclasses import Study, Scan, Reco
@@ -17,7 +18,11 @@ def get_file(obj: Union["Study", "Scan", "Reco"], basename: str):
         raise FileNotFoundError(basename)
     else:
         key = obj._full_path(basename)
-        if key in obj._cache.keys():
+        cached = obj._cache.get(key)
+        # Parsed JCAMP parameters are read-only data: keep them cached so each
+        # file is parsed once per process. Stream-like entries are evicted so
+        # the caller gets a fresh, unread buffer.
+        if cached is not None and not isinstance(cached, Parameters):
             obj._cache.pop(key, None)
     return getattr(obj, f'file_{basename}')
 

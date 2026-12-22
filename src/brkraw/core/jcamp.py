@@ -34,6 +34,11 @@ from typing import IO, Iterable, Union, Optional, List, Tuple, Any
 logger = logging.getLogger(__name__)
 
 
+_SPECIAL_PAREN = re.compile(r'[\\<>()]')
+_SPECIAL_COMMA = re.compile(r'[\\<>(),]')
+_SPECIAL_REPEAT = re.compile(r'[\\<>@]')
+_NO_NESTING = re.compile(r'[()<>\\]')
+
 REGEX_PATTERNS = {
     'value': re.compile(r'^\((?P<left>[^()]*)\)\s*(?P<right>.*)$'),
     'comment': re.compile(r'\$\$.*'),
@@ -142,41 +147,38 @@ def split_top_level_commas(s: str) -> List[str]:
         List[str]: Substrings separated by top-level commas.
     """
     parts: List[str] = []
-    buf: List[str] = []
+    n = len(s)
+    seg_start = 0
     depth = 0
     angle_depth = 0
-    escape = False
+    pos = 0
+    search = _SPECIAL_COMMA.search
 
-    for ch in s:
-        if escape:
-            buf.append(ch)
-            escape = False
-            continue
+    while True:
+        m = search(s, pos)
+        if m is None:
+            break
+        idx = m.start()
+        ch = m.group()
         if ch == '\\':
-            buf.append(ch)
-            escape = True
+            pos = idx + 2
             continue
-
+        pos = idx + 1
         if ch == '<':
             angle_depth += 1
-            buf.append(ch)
         elif ch == '>':
-            buf.append(ch)
             angle_depth = max(angle_depth - 1, 0)
-        elif angle_depth == 0 and ch == '(':
-            depth += 1
-            buf.append(ch)
-        elif angle_depth == 0 and ch == ')':
-            depth -= 1
-            buf.append(ch)
-        elif angle_depth == 0 and ch == ',' and depth == 0:
-            parts.append(''.join(buf).strip())
-            buf = []
-        else:
-            buf.append(ch)
+        elif angle_depth == 0:
+            if ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth -= 1
+            elif depth == 0:  # ','
+                parts.append(s[seg_start:idx].strip())
+                seg_start = pos
 
-    if buf:
-        parts.append(''.join(buf).strip())
+    if seg_start < n:
+        parts.append(s[seg_start:].strip())
 
     return parts
 
@@ -193,6 +195,9 @@ def split_tokens_angle_aware(s: str) -> List[str]:
     Returns:
         List[str]: Token list with angle-bracketed content preserved.
     """
+    if '<' not in s and '\\' not in s:
+        return s.split()
+
     tokens: List[str] = []
     buf: List[str] = []
     angle_depth = 0
@@ -258,16 +263,20 @@ def is_single_outer_paren(s: str) -> bool:
 
     depth = 0
     angle_depth = 0
-    escape = False
+    last = len(s) - 1
+    pos = 0
+    search = _SPECIAL_PAREN.search
 
-    for i, ch in enumerate(s):
-        if escape:
-            escape = False
-            continue
+    while True:
+        m = search(s, pos)
+        if m is None:
+            break
+        i = m.start()
+        ch = m.group()
         if ch == '\\':
-            escape = True
+            pos = i + 2
             continue
-
+        pos = i + 1
         if ch == '<':
             angle_depth += 1
         elif ch == '>':
@@ -275,12 +284,33 @@ def is_single_outer_paren(s: str) -> bool:
         elif angle_depth == 0:
             if ch == '(':
                 depth += 1
-            elif ch == ')':
+            else:
                 depth -= 1
-        if depth == 0 and i != len(s) - 1:
-            # If depth hits 0 before the end, there are multiple outer groups.
-            return False
+            if depth == 0 and i != last:
+                # Depth hit 0 before the end: multiple outer groups.
+                return False
     return depth == 0
+
+
+def _convert_tokens(tokens: List[str]) -> list:
+    """Apply `to_number` to every token, bulk-converting uniform lists."""
+    if not tokens:
+        return []
+    try:
+        # Plain integer tokens: `to_number` picks int for each of them (a
+        # token int() accepts never contains '.', 'e' or 'E').
+        return list(map(int, tokens))
+    except ValueError:
+        pass
+    try:
+        values = list(map(float, tokens))
+    except ValueError:
+        return [to_number(t) for t in tokens]
+    for t in tokens:
+        if '.' not in t and 'e' not in t.lower():
+            # e.g. "5", "nan", "inf": `to_number` would not return a float.
+            return [to_number(t) for t in tokens]
+    return values
 
 
 def parse_leaf_tokens(text: str):
@@ -300,7 +330,7 @@ def parse_leaf_tokens(text: str):
             - a list of parsed values
     """
     tokens = split_tokens_angle_aware(text)
-    values = [to_number(t) for t in tokens]
+    values = _convert_tokens(tokens)
 
     if len(values) == 0:
         return None
@@ -330,37 +360,50 @@ def parse_segment(seg: str):
     if not seg:
         return None
 
+    if _NO_NESTING.search(seg) is None:
+        return parse_leaf_tokens(seg)
+
     items: List[Any] = []
     buf: List[str] = []   # Text outside parentheses at depth 0.
     depth = 0
     start_idx = None
     angle_depth = 0
-    escape = False
+    pos = 0
+    n = len(seg)
+    search = _SPECIAL_PAREN.search
 
-    for i, ch in enumerate(seg):
-        if escape:
-            if depth == 0:
-                buf.append(ch)
-            escape = False
-            continue
+    while True:
+        m = search(seg, pos)
+        if m is None:
+            if depth == 0 and pos < n:
+                buf.append(seg[pos:])
+            break
+        i = m.start()
+        ch = m.group()
+        if depth == 0 and i > pos:
+            buf.append(seg[pos:i])
+        pos = i + 1
+
         if ch == '\\':
             if depth == 0:
                 buf.append(ch)
-            escape = True
-            continue
-
-        if ch == '<':
+                if i + 1 < n:
+                    buf.append(seg[i + 1])
+            pos = i + 2
+        elif ch == '<':
             angle_depth += 1
             if depth == 0:
                 buf.append(ch)
-
         elif ch == '>':
             if depth == 0:
                 buf.append(ch)
             if angle_depth > 0:
                 angle_depth -= 1
-
-        elif angle_depth == 0 and ch == '(':
+        elif angle_depth > 0:
+            # Parentheses inside an angle block are plain characters.
+            if depth == 0:
+                buf.append(ch)
+        elif ch == '(':
             if depth == 0:
                 # Process buffered text before an opening parenthesis at depth 0.
                 if buf:
@@ -372,18 +415,12 @@ def parse_segment(seg: str):
                     buf = []
                 start_idx = i
             depth += 1
-
-        elif angle_depth == 0 and ch == ')':
+        else:  # ')'
             depth -= 1
             if depth == 0 and start_idx is not None:
                 group_str = seg[start_idx:i+1]
                 items.append(parse_nested(group_str))
                 start_idx = None
-
-        else:
-            if depth == 0:
-                buf.append(ch)
-            # Content at depth > 0 will be handled in the group string.
 
     # Process any trailing text.
     if buf:
@@ -458,13 +495,18 @@ def _matching_paren(s: str, start: int) -> int:
     """Return the index of the ')' closing the '(' at `start`, or -1."""
     depth = 0
     angle = False
-    i = start
-    while i < len(s):
-        ch = s[i]
+    pos = start
+    search = _SPECIAL_PAREN.search
+    while True:
+        m = search(s, pos)
+        if m is None:
+            return -1
+        i = m.start()
+        ch = m.group()
+        pos = i + 1
         if ch == '\\':
-            i += 2
-            continue
-        if angle:
+            pos = i + 2
+        elif angle:
             if ch == '>':
                 angle = False
         elif ch == '<':
@@ -475,8 +517,6 @@ def _matching_paren(s: str, start: int) -> int:
             depth -= 1
             if depth == 0:
                 return i
-        i += 1
-    return -1
 
 
 def expand_repeat_tokens(text: str, key: str, exceptions: List[str]) -> str:
@@ -493,8 +533,13 @@ def expand_repeat_tokens(text: str, key: str, exceptions: List[str]) -> str:
     pos = 0
     angle = False
     i = 0
-    while i < len(text):
-        ch = text[i]
+    search = _SPECIAL_REPEAT.search
+    while True:
+        sm = search(text, i)
+        if sm is None:
+            break
+        i = sm.start()
+        ch = sm.group()
         if ch == '\\':
             i += 2
             continue
