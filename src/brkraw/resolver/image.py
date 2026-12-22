@@ -562,3 +562,89 @@ __all__ = [
     'open_2dseq',
     'z_swap_axis',
 ]
+
+
+def _scalar_or_list(value: Any, default: float) -> Union[float, List[float]]:
+    if value is None:
+        return default
+    arr = np.asarray(value, dtype=float)
+    if arr.ndim == 0 or arr.size == 1:
+        return float(arr.reshape(-1)[0])
+    return [float(v) for v in arr.reshape(-1)]
+
+
+def raw_layout(scan: "Scan", reco_id: Optional[int] = None) -> dict:
+    """Describe the stored 2dseq without reading its data (public, read-only).
+
+    Returns a dict a caller can memory-map the file with: ``dtype`` (numpy string with byte
+    order, for example ``"<i2"``), ``shape`` (the shape brkraw reshapes the stream to),
+    ``order`` (``"F"``), ``offset`` (bytes from the start of the stream, 0 for 2dseq),
+    ``frame_axis`` (index of the cycle axis, None without cycles), ``num_frames`` (cycles),
+    ``bytes_per_frame``, ``slope`` and ``offset_value`` (scalar, or one value per frame as the
+    reco lists them), ``source`` (``"2dseq"``), ``source_path`` (absolute file path of a plain
+    folder study, else None), ``source_member`` (member name inside a zip/.PvDatasets, else
+    None), ``source_size`` and ``source_mtime_ns`` (the file, or the archive), and for an
+    archive also ``source_member_size`` and ``source_member_crc``.
+
+    Values are the ones ``resolve`` reads the data with. Raises ValueError when the reco has
+    no resolvable dtype or shape, FileNotFoundError when it has no 2dseq.
+    """
+    if reco_id is None:
+        avail = getattr(scan, "avail", None) or {}
+        if not avail:
+            raise ValueError("scan has no reco")
+        reco_id = sorted(avail)[0]
+    reco = get_reco(scan, reco_id)
+    dtype_info = datatype_resolver(reco)
+    shape_info = shape_resolver(scan, reco_id=reco_id)
+    if not dtype_info or not shape_info:
+        raise ValueError(f"reco {reco_id} has no resolvable dtype or shape")
+    dtype = np.dtype(dtype_info["dtype"])
+    shape = [int(n) for n in shape_info["shape"]]
+    total_cycles, _ = _normalize_cycle_info(shape_info["objs"].cycle)
+    total_cycles = int(total_cycles)
+    frame_axis: Optional[int] = len(shape) - 1 if total_cycles > 1 and shape else None
+    num_frames = total_cycles if frame_axis is not None else 1
+    total_bytes = int(np.prod(shape, dtype=np.int64)) * dtype.itemsize
+    bytes_per_frame = total_bytes // num_frames if num_frames else total_bytes
+
+    resolve_entry = getattr(reco, "_resolve_entry", None)
+    entry = resolve_entry(reco._full_path("2dseq")) if resolve_entry is not None else None
+    if entry is None:
+        raise FileNotFoundError("2dseq")
+    source_path: Optional[str] = None
+    source_member: Optional[str] = None
+    extra: dict = {}
+    zipobj = getattr(entry, "zipobj", None)
+    if zipobj is not None:
+        source_member = str(entry.arcname)
+        info = zipobj.getinfo(entry.arcname)
+        extra = {"source_member_size": int(info.file_size), "source_member_crc": int(info.CRC)}
+        archive = getattr(zipobj, "filename", None)
+        st = os.stat(archive) if archive else None
+        source_size = int(st.st_size) if st else int(info.file_size)
+        source_mtime_ns: Optional[int] = int(st.st_mtime_ns) if st else None
+    else:
+        full = entry.fs.root / entry.fs._normalize_relpath(entry.path)
+        st = os.stat(full)
+        source_path = os.path.abspath(str(full))
+        source_size = int(st.st_size)
+        source_mtime_ns = int(st.st_mtime_ns)
+    layout = {
+        "dtype": dtype.str,
+        "shape": shape,
+        "order": "F",
+        "offset": 0,
+        "frame_axis": frame_axis,
+        "num_frames": num_frames,
+        "bytes_per_frame": bytes_per_frame,
+        "slope": _scalar_or_list(dtype_info["slope"], 1.0),
+        "offset_value": _scalar_or_list(dtype_info["offset"], 0.0),
+        "source": "2dseq",
+        "source_path": source_path,
+        "source_member": source_member,
+        "source_size": source_size,
+        "source_mtime_ns": source_mtime_ns,
+    }
+    layout.update(extra)
+    return layout

@@ -84,6 +84,8 @@ def resolve(
             validate=validate,
         )
     results = map_parameters(scan, spec_data, transforms_data)
+    if getattr(scan, "raw_only", False):
+        results["Raw data only"] = "yes (no 2dseq/visu_pars; no reconstruction)"
     if len(scan.avail):
         results['Reco(s)'] = {}
         for reco_id in scan.avail.keys():

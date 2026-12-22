@@ -36,7 +36,7 @@ class _NoRead(io.StringIO):
 def _config(warn_gb):
     root = config_core.resolve_root(None)
     root.mkdir(parents=True, exist_ok=True)
-    (root / "config.yaml").write_text(f"config_version: 0\ncache:\n  warn_size_gb: {warn_gb}\n", encoding="utf-8")
+    (root / "config.yaml").write_text(f"config_version: 0\ncache:\n  check_interval_hours: 0\n  warn_size_gb: {warn_gb}\n", encoding="utf-8")
 
 
 def _cache(sordino_kb=8, viewer_kb=2, loose_kb=1):
@@ -204,7 +204,7 @@ def test_a_failing_clear_is_reported_and_the_rest_goes_on(monkeypatch):
 def test_an_infinite_size_turns_the_check_off(value):
     root = config_core.resolve_root(None)
     root.mkdir(parents=True, exist_ok=True)
-    (root / "config.yaml").write_text(f"config_version: 0\ncache:\n  warn_size_gb: {value}\n", encoding="utf-8")
+    (root / "config.yaml").write_text(f"config_version: 0\ncache:\n  check_interval_hours: 0\n  warn_size_gb: {value}\n", encoding="utf-8")
     _cache()
     assert cache_check.warn_size_bytes() is None
     assert cache_check.check_cache("info", stdin=_NoRead(), stderr=_NoRead())["checked"] is False
@@ -213,7 +213,7 @@ def test_an_infinite_size_turns_the_check_off(value):
 def test_an_infinite_size_does_not_stop_main(tmp_path, capsys):
     root = config_core.resolve_root(None)
     root.mkdir(parents=True, exist_ok=True)
-    (root / "config.yaml").write_text("config_version: 0\ncache:\n  warn_size_gb: .inf\n", encoding="utf-8")
+    (root / "config.yaml").write_text("config_version: 0\ncache:\n  check_interval_hours: 0\n  warn_size_gb: .inf\n", encoding="utf-8")
     _cache()
     assert main(["info", str(tmp_path / "no-such-study")]) == 2      # info's own "path not found"
 

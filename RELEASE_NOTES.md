@@ -1,3 +1,39 @@
+# Release v0.6.2b1
+
+This is a beta of 0.6.2. It collects everything merged since 0.6.1.
+
+## Changes since 0.6.1
+
+- Raw-data-only scans: a scan folder with `method`, `acqp` and raw data (`fid` or
+  `rawdata.job*`) but no `2dseq`/`visu_pars` is now discovered. `brkraw info` lists it and marks
+  it `Raw data only`. `brkraw convert` refuses it with exit code 2 unless a converter hook
+  that declares `raw_only: True` (for example `brkraw-sordino`) reconstructs it; other scans in
+  the same run are still converted. See `docs/cli/info.md` and `docs/cli/convert.md`.
+- Hook flag `frame_range: True`: a converter hook whose `get_dataobj` returns only the
+  asked frames declares it (a bool, validated with `raw_only`). The hook then receives
+  `axis`, `frames` (int, `"start:stop"`, slice or sequence) and the legacy
+  `cycle_index`/`cycle_count`. See `docs/dev/hook-packages.md`.
+- Behaviour change for hook authors: a `get_dataobj` override without `frame_range: True`
+  no longer receives `axis`, `frames`, `cycle_index` or `cycle_count`. Core calls it
+  without them and slices the full result on the frame axis itself.
+- New `brkraw.api.supports_frame_range(scan)`: True when a frame range is read cheaply
+  (no hook, no `get_dataobj` override, or a hook with `frame_range: True`).
+- New `brkraw.api.raw_layout(scan, reco_id=None)`: dtype, shape, order, offset, frame
+  axis, frame count, scaling and source file or archive member of the stored 2dseq,
+  without reading its data. See `docs/api/hook.md`.
+- Faster startup of a command: the check of the cache size before a command is now throttled.
+  It runs at most once per `cache.check_interval_hours` (default 24; 0 checks before every
+  command) and stops quietly after `cache.check_budget_s` seconds (default 2.0; 0 = no limit).
+  `BRKRAW_NO_CACHE_CHECK=1` still skips it.
+- Parsed specs, rule files, remapper and pruner validation, schemas and transforms are
+  cached per process, so each is loaded and validated once.
+- A study opens without resolving every scan: `BrukerLoader` attaches the image and affine
+  information of a scan lazily per reco, and parameter files are parsed once (kept cached by
+  the resolver). `brkraw info` resolves only what it prints.
+- Faster JCAMP parameter parsing in `brkraw.core.jcamp`, with results identical to the
+  previous parser.
+- `get_nifti1image` accepts a single-pack data object and affine and wraps them into tuples.
+
 # Release v0.6.1
 
 Date: 2026-12-07

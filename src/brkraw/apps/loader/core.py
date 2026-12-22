@@ -48,7 +48,7 @@ from .helper import (
     search_parameters as _search_parameters,
     apply_converter_hook as _apply_converter_hook,
     resolve_converter_hook as _resolve_converter_hook,
-    resolve_data_and_affine as _resolve_data_and_affine,
+    attach_lazy_data_and_affine as _attach_lazy_data_and_affine,
 )
 
 if TYPE_CHECKING:
@@ -172,10 +172,10 @@ class BrukerLoader:
 
         for lazy_scan in self._study.avail.values():
             scan = lazy_scan.materialize()
-            _resolve_data_and_affine(
-                scan, 
-                affine_decimals=self._affine_decimals
-                )
+            _attach_lazy_data_and_affine(
+                scan,
+                affine_decimals=self._affine_decimals,
+            )
             scan = cast(ScanLoader, lazy_scan.materialize())
             self.reset_converter(scan)
             scan.get_metadata = MethodType(_get_metadata, scan)
@@ -378,10 +378,13 @@ class BrukerLoader:
         resolved_reco_id = _resolve_reco_id(scan, reco_id)
         if resolved_reco_id is None:
             return None
+        # scan.get_nifti1image expects one entry per slice pack
+        dataobjs = dataobj if isinstance(dataobj, tuple) else (dataobj,)
+        affines = affine if isinstance(affine, tuple) else (affine,)
         return scan.get_nifti1image(
             resolved_reco_id,
-            cast(Tuple[np.ndarray, ...], dataobj),
-            cast(Tuple[np.ndarray, ...], affine),
+            cast("Tuple[np.ndarray, ...]", dataobjs),
+            cast("Tuple[np.ndarray, ...]", affines),
             override_header=override_header,
             xyz_units=xyz_units,
             t_units=t_units,

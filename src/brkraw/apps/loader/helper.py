@@ -74,6 +74,8 @@ __all__ = [
     "convert",
     "get_metadata",
     "apply_converter_hook",
+    "supports_frame_range",
+    "hook_declares_raw_support",
     "make_dir",
 ]
 
@@ -489,6 +491,133 @@ def _layout_warnings(scan: "ScanLoader", reco_id: int) -> None:
         start += count
 
 
+def _resolve_reco_info(scan: Any, rid: Any, affine_decimals: int):
+    """Resolve (image_info, affine_info) for one reco, warning like the eager path."""
+    try:
+        image_info = image_resolver.resolve(scan, rid, load_data=False)
+    except Exception as exc:
+        logger.warning(
+            "Failed to resolve image data for scan %s reco %s: %s",
+            getattr(scan, "scan_id", "?"),
+            rid,
+            exc,
+        )
+        image_info = None
+    try:
+        # store subject-view affines (scanner unwrap happens in get_affine)
+        affine_info = affine_resolver.resolve(
+            scan, rid, decimals=affine_decimals, unwrap_pose=False,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Failed to resolve affine for scan %s reco %s: %s",
+            getattr(scan, "scan_id", "?"),
+            rid,
+            exc,
+        )
+        affine_info = None
+    return image_info, affine_info
+
+
+class _LazyScanInfo:
+    """Shared per-scan state resolving image/affine info on first access per reco."""
+
+    def __init__(self, scan: Any, affine_decimals: int):
+        self.scan = scan
+        self.affine_decimals = affine_decimals
+        self.pending = list(scan.avail.keys())
+        self.image = _LazyInfoDict(self)
+        self.affine = _LazyInfoDict(self)
+
+    def resolve(self, rid: Any) -> None:
+        if rid not in self.pending:
+            return
+        self.pending.remove(rid)
+        image_info, affine_info = _resolve_reco_info(self.scan, rid, self.affine_decimals)
+        # keep values assigned before the first read
+        if not dict.__contains__(self.image, rid):
+            dict.__setitem__(self.image, rid, image_info)
+        if not dict.__contains__(self.affine, rid):
+            dict.__setitem__(self.affine, rid, affine_info)
+
+    def resolve_all(self) -> None:
+        for rid in list(self.pending):
+            self.resolve(rid)
+
+
+class _LazyInfoDict(dict):
+    """dict of reco id -> info that resolves a reco when it is first read."""
+
+    def __init__(self, state: _LazyScanInfo):
+        super().__init__()
+        self._state = state
+
+    def __getitem__(self, key):
+        self._state.resolve(key)
+        return dict.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        self._state.resolve(key)
+        return dict.get(self, key, default)
+
+    def __contains__(self, key):
+        self._state.resolve(key)
+        return dict.__contains__(self, key)
+
+    def __iter__(self):
+        self._state.resolve_all()
+        return dict.__iter__(self)
+
+    def __len__(self):
+        self._state.resolve_all()
+        return dict.__len__(self)
+
+    def __bool__(self):
+        return bool(self._state.pending) or dict.__len__(self) > 0
+
+    def keys(self):
+        self._state.resolve_all()
+        return dict.keys(self)
+
+    def values(self):
+        self._state.resolve_all()
+        return dict.values(self)
+
+    def items(self):
+        self._state.resolve_all()
+        return dict.items(self)
+
+    def copy(self):
+        self._state.resolve_all()
+        return dict(dict.items(self))
+
+    def __eq__(self, other):
+        self._state.resolve_all()
+        return dict.__eq__(self, other)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self):
+        self._state.resolve_all()
+        return dict.__repr__(self)
+
+
+def attach_lazy_data_and_affine(scan: "Scan", *, affine_decimals: int = 6) -> None:
+    """Bind get_fid and install image_info/affine_info resolved lazily per reco.
+
+    No image or affine resolution happens here; a reco is resolved the first
+    time its entry is read from ``scan.image_info`` or ``scan.affine_info``.
+    """
+    scan = cast(ScanLoader, scan)
+    scan.get_fid = MethodType(fid_resolver.resolve, scan)
+    if not list(scan.avail.keys()):
+        log = logger.debug if getattr(scan, "raw_only", False) else logger.warning
+        log("No reco ids available to resolve for scan %s", getattr(scan, "scan_id", "?"))
+    state = _LazyScanInfo(scan, affine_decimals)
+    scan.image_info = state.image
+    scan.affine_info = state.affine
+
+
 def resolve_data_and_affine(
     scan: "Scan",
     reco_id: Optional[int] = None,
@@ -509,7 +638,8 @@ def resolve_data_and_affine(
 
     reco_ids = [reco_id] if reco_id is not None else list(scan.avail.keys())
     if not reco_ids:
-        logger.warning("No reco ids available to resolve for scan %s", getattr(scan, "scan_id", "?"))
+        log = logger.debug if getattr(scan, "raw_only", False) else logger.warning
+        log("No reco ids available to resolve for scan %s", getattr(scan, "scan_id", "?"))
         return
 
     for rid in reco_ids:
@@ -521,31 +651,7 @@ def resolve_data_and_affine(
                 list(scan.avail.keys()),
             )
             continue
-        try:
-            image_info = image_resolver.resolve(scan, rid, load_data=False)
-        except Exception as exc:
-            logger.warning(
-                "Failed to resolve image data for scan %s reco %s: %s",
-                getattr(scan, "scan_id", "?"),
-                rid,
-                exc,
-            )
-            image_info = None
-        try:
-            # store subject-view affines (scanner unwrap happens in get_affine)
-            affine_info = affine_resolver.resolve(
-                scan, rid, decimals=affine_decimals, unwrap_pose=False,
-            )
-
-        except Exception as exc:
-            logger.warning(
-                "Failed to resolve affine for scan %s reco %s: %s",
-                getattr(scan, "scan_id", "?"),
-                rid,
-                exc,
-            )
-            affine_info = None
-
+        image_info, affine_info = _resolve_reco_info(scan, rid, affine_decimals)
         scan.image_info[rid] = image_info
         scan.affine_info[rid] = affine_info
 
@@ -1211,6 +1317,136 @@ def get_nifti1image(
     return tuple(niiobjs)
 
 
+class RawOnlyScanError(ValueError):
+    """A raw-data-only scan (no 2dseq/visu_pars) was converted without a reconstruction hook."""
+
+
+def hook_declares_raw_support(scan: Any) -> bool:
+    """True when the scan's converter hook has a convert callable and declares ``raw_only: True``."""
+    hook = getattr(scan, "_converter_hook", None)
+    if not isinstance(hook, Mapping) or hook.get("raw_only") is not True:
+        return False
+    return isinstance(getattr(scan, "converter_func", None), ConvertType)
+
+
+def supports_frame_range(scan: Any) -> bool:
+    """True when ``get_dataobj(axis=, frames=)`` on this scan returns only the asked frames cheaply.
+
+    A scan without a converter hook (core reads the frame blocks itself) and a hook without a
+    ``get_dataobj`` override: True. A hook with a ``get_dataobj`` override: True only when it
+    declares ``frame_range: True``.
+    """
+    hook = getattr(scan, "_converter_hook", None)
+    if not isinstance(hook, Mapping) or "get_dataobj" not in hook:
+        return True
+    return hook.get("frame_range") is True
+
+
+_SELECTION_KEYS = ("axis", "frames", "cycle_index", "cycle_count")
+
+
+def _select_hook_result(scan: Any, reco_id: Any, result: Any, selection: Mapping[str, Any]) -> Any:
+    """Apply a frame selection to what a hook without ``frame_range`` returned (last axis, numpy rules)."""
+    from ...specs.context_map.output import parse_frames, select_frames
+
+    axis = selection.get("axis")
+    frames = selection.get("frames")
+    cycle_index = selection.get("cycle_index")
+    cycle_count = selection.get("cycle_count")
+    if axis is not None and frames is None:
+        raise ValueError("axis needs frames (which frames of that axis to keep).")
+    if frames is None and cycle_index is None and cycle_count is None:
+        return result
+    if result is None:
+        return None
+    shape_desc: List[str] = []
+    try:
+        image_info = scan.image_info.get(reco_id)
+        shape_desc = list((image_info or {}).get("shape_desc") or [])
+    except Exception:
+        shape_desc = []
+
+    def cut(arr: Any) -> Any:
+        arr = np.asanyarray(arr) if not hasattr(arr, "ndim") else arr
+        if frames is not None:
+            if shape_desc and len(shape_desc) == arr.ndim:
+                part, notes = select_frames(arr, shape_desc, axis, frames)
+                for note in notes:
+                    logger.warning("scan %s: %s", getattr(scan, "scan_id", "?"), note)
+                return part
+            if isinstance(axis, int) and not isinstance(axis, bool) and 0 <= axis < arr.ndim:
+                ax = axis
+            else:
+                ax = arr.ndim - 1
+            index, _keep, _norm, notes = parse_frames(frames, arr.shape[ax])
+            for note in notes:
+                logger.warning("scan %s: %s", getattr(scan, "scan_id", "?"), note)
+            sel: List[Any] = [slice(None)] * arr.ndim
+            sel[ax] = index
+            return arr[tuple(sel)]
+        start = 0 if cycle_index is None else int(cycle_index)
+        stop = None if cycle_count is None else start + int(cycle_count)
+        return arr[..., start:stop]
+
+    if isinstance(result, tuple):
+        return tuple(cut(a) for a in result)
+    return cut(result)
+
+
+def _frame_range_adapter(hook_get_dataobj: Any) -> Any:
+    """Wrap a hook's ``get_dataobj`` that has no ``frame_range``: it gets no frame selection.
+
+    The selection kwargs are removed from the call, the hook returns the full series, and
+    core applies the selection to it. The wrapper's signature is the hook's, plus the
+    selection names, so ``convert`` still passes them.
+    """
+    import functools
+
+    state = {"logged": False}
+
+    @functools.wraps(hook_get_dataobj)
+    def wrapper(scan: Any, *args: Any, **kwargs: Any) -> Any:
+        selection = {key: kwargs.pop(key) for key in _SELECTION_KEYS if key in kwargs}
+        selection = {key: value for key, value in selection.items() if value is not None}
+        if selection and not state["logged"]:
+            state["logged"] = True
+            logger.debug(
+                "Converter hook %s has no frame_range: core applies the frame selection to its full result.",
+                getattr(scan, "_converter_hook_name", None) or getattr(hook_get_dataobj, "__name__", "?"),
+            )
+        reco_id = args[0] if args else kwargs.get("reco_id")
+        result = hook_get_dataobj(scan, *args, **kwargs)
+        if not selection:
+            return result
+        try:
+            resolved = resolve_reco_id(scan, reco_id)
+        except Exception:
+            resolved = reco_id
+        return _select_hook_result(scan, resolved, result, selection)
+
+    try:
+        sig = inspect.signature(hook_get_dataobj)
+        params = list(sig.parameters.values())
+        if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+            names = {p.name for p in params}
+            params += [
+                inspect.Parameter(key, inspect.Parameter.KEYWORD_ONLY, default=None)
+                for key in _SELECTION_KEYS
+                if key not in names
+            ]
+            wrapper.__signature__ = sig.replace(parameters=params)  # type: ignore[attr-defined]
+    except (TypeError, ValueError):
+        pass
+    return wrapper
+
+
+def raw_only_message(scan_id: Any) -> str:
+    return (
+        f"scan {scan_id} has raw data only (no 2dseq/visu_pars); "
+        "a reconstruction hook is needed to convert it."
+    )
+
+
 def convert(
     self: "ScanLoader",
     reco_id: Optional[int] = None,
@@ -1237,6 +1473,17 @@ def convert(
         Single NIfTI image when one slice pack exists; otherwise a tuple of
         images. Returns None when required metadata is unavailable.
     """
+    if getattr(self, "raw_only", False):
+        raw_func = getattr(self, "converter_func", None)
+        if not hook_declares_raw_support(self):
+            raise RawOnlyScanError(raw_only_message(getattr(self, "scan_id", "?")))
+        raw_kwargs = dict(_resolve_hook_kwargs(self, hook_args_by_name) or {})
+        raw_kwargs.update(kwargs)
+        if override_header is not None:
+            raw_kwargs["override_header"] = override_header
+        raw_kwargs["reco_id"] = reco_id
+        return raw_func(dataobj=None, affine=None, **_filter_hook_kwargs(raw_func, raw_kwargs))
+
     if not all(
         hasattr(self, attr) for attr in ["image_info", "affine_info", "get_dataobj", "get_affine"]
     ):
@@ -1662,7 +1909,10 @@ def apply_converter_hook(
         raise TypeError("Converter hook 'convert' must match ConvertType.")
     scan._converter_hook = plugin
     if "get_dataobj" in plugin:
-        scan.get_dataobj = MethodType(plugin["get_dataobj"], scan)
+        bound = plugin["get_dataobj"]
+        if plugin.get("frame_range") is not True:
+            bound = _frame_range_adapter(bound)
+        scan.get_dataobj = MethodType(bound, scan)
     if "get_affine" in plugin:
         get_affine = plugin["get_affine"]
         if affine_decimals is not None:

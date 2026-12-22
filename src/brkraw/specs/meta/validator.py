@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional
+from functools import lru_cache
 from importlib import resources
 
 try:
@@ -67,6 +68,7 @@ def _extend_schema(schema: Dict[str, Any], extra_keys: Iterable[str]) -> Dict[st
     return schema
 
 
+@lru_cache(maxsize=None)
 def _load_schema() -> Dict[str, Any]:
     if __package__ is None:
         raise RuntimeError("Package context required to load meta schema.")

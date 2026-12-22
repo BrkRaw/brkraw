@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, IO, List, Dict, Union, Optional
+from functools import lru_cache
 from importlib import resources
 
 try:
@@ -9,6 +10,7 @@ try:
 except AttributeError:  # pragma: no cover - fallback for Python 3.8
     import importlib_resources as resources  # type: ignore[assignment]
 
+import json
 import yaml
 
 from ..meta import validate_meta
@@ -41,6 +43,7 @@ def _validate_transforms_source(
                 errors.append(f"transforms_source: not found: {src_path}")
 
 
+@lru_cache(maxsize=None)
 def _load_schema() -> Dict[str, Any]:
     if __package__ is None:
         raise RuntimeError("Package context required to load remapper schema.")
@@ -163,6 +166,39 @@ def _validate_spec_minimal(spec: Any) -> List[str]:
     return errors
 
 
+_VALIDATION_CACHE: Dict[Any, List[str]] = {}
+
+
+def clear_validation_cache() -> None:
+    """Forget every cached validation result (for tests)."""
+    _VALIDATION_CACHE.clear()
+
+
+def _stamp(item: Any) -> Any:
+    try:
+        path = Path(item)
+        st = path.stat()
+    except (TypeError, ValueError, OSError):
+        return (str(item), None)
+    return (str(path), st.st_mtime_ns, st.st_size)
+
+
+def _validation_key(spec: Any, transforms_source: Any) -> Optional[Any]:
+    if transforms_source is None:
+        stamps: Any = None
+    elif isinstance(transforms_source, (str, Path)):
+        stamps = _stamp(transforms_source)
+    elif isinstance(transforms_source, list) and all(isinstance(i, (str, Path)) for i in transforms_source):
+        stamps = tuple(_stamp(i) for i in transforms_source)
+    else:
+        return None
+    try:
+        fingerprint = json.dumps(spec, sort_keys=True)
+    except (TypeError, ValueError):
+        return None
+    return (fingerprint, stamps)
+
+
 def validate_spec(
     spec: Any,
     *,
@@ -178,6 +214,21 @@ def validate_spec(
     Returns:
         List of validation error messages (empty when valid).
     """
+    key = _validation_key(spec, transforms_source)
+    if key is not None and key in _VALIDATION_CACHE:
+        errors = list(_VALIDATION_CACHE[key])
+        if errors and raise_on_error:
+            raise ValueError("Invalid remapper spec:\n" + "\n".join(errors))
+        return errors
+    errors = _run_validation(spec, transforms_source)
+    if key is not None:
+        _VALIDATION_CACHE[key] = list(errors)
+    if errors and raise_on_error:
+        raise ValueError("Invalid remapper spec:\n" + "\n".join(errors))
+    return errors
+
+
+def _run_validation(spec: Any, transforms_source: Any) -> List[str]:
     errors: List[str] = []
     try:
         import jsonschema
@@ -200,8 +251,6 @@ def validate_spec(
         )
     )
     _validate_transforms_source(transforms_source, errors)
-    if errors and raise_on_error:
-        raise ValueError("Invalid remapper spec:\n" + "\n".join(errors))
     return errors
 
 

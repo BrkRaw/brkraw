@@ -47,6 +47,10 @@ output:
 # and, in a terminal, asks per subfolder whether to clear it.
 cache:
   warn_size_gb: 10
+  # Hours between two size checks before a command (0 = check before every command).
+  check_interval_hours: 24
+  # Seconds the pre-command size check may walk the cache before it gives up quietly (0 = no limit).
+  check_budget_s: 2.0
 
 # Viewer settings for brkraw-viewer (optional GUI extension).
 viewer:

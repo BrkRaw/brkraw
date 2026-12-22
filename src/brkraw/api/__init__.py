@@ -31,6 +31,8 @@ __all__ = [
     "affine_resolver",
     "shape_resolver",
     "image_resolver",
+    "raw_layout",
+    "supports_frame_range",
     "fid_resolver",
     "nifti_resolver",
     "types",
@@ -61,6 +63,8 @@ _LAZY: Dict[str, Tuple[str, str | None]] = {
     "affine_resolver": ("brkraw.resolver", "affine"),
     "shape_resolver": ("brkraw.resolver", "shape"),
     "image_resolver": ("brkraw.resolver", "image"),
+    "raw_layout": ("brkraw.resolver.image", "raw_layout"),
+    "supports_frame_range": ("brkraw.apps.loader.helper", "supports_frame_range"),
     "fid_resolver": ("brkraw.resolver", "fid"),
     "nifti_resolver": ("brkraw.resolver", "nifti"),
 
@@ -116,6 +120,8 @@ if TYPE_CHECKING:
     from brkraw.apps.loader.info import transform as transform
     from brkraw.apps.loader.helper import resolve_converter_hook as hook_resolver
     from brkraw.apps.loader.helper import scale_frames as scale_frames
+    from brkraw.apps.loader.helper import supports_frame_range as supports_frame_range
+    from brkraw.resolver.image import raw_layout as raw_layout
     from brkraw.apps import addon as addon_manager, hook as hook_manager, loader as loader
     from brkraw.resolver import (
         affine as affine_resolver,

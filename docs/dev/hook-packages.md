@@ -78,6 +78,77 @@ Optional:
 
 ---
 
+## Frame ranges
+
+A converter hook is the mapping returned by the `brkraw.converter_hook` entrypoint.
+Besides the callables (`get_dataobj`, `get_affine`, `convert`), it may carry bool
+flags, validated by `brkraw.specs.hook.validator` (`raw_only`, `frame_range`). A flag is
+a bool, never a callable, and it is a key of the hook mapping, not of
+`brkraw_hook.yaml`.
+
+`frame_range: True` declares that the hook's `get_dataobj` reads only the frames it is
+asked for and returns only those frames.
+
+### Selection arguments
+
+A hook that declares `frame_range: True` receives these keyword arguments in
+`get_dataobj` (all optional, `None` when not asked):
+
+- `axis`: the axis the selection applies to (an int, or an axis name from the reco's
+  shape description).
+- `frames`: which frames of that axis to keep. An `int` (that frame, the axis is
+  dropped), a `"start:stop"` or `"start:stop:step"` string, a `slice`, or a sequence of
+  ints.
+- `cycle_index` and `cycle_count`: the legacy selection on the last (cycle) axis, start
+  frame and number of frames.
+
+The hook must return only the selected frames, with the same axis order as without a
+selection. Accept `**kwargs` or name the arguments so the call does not fail.
+
+### A hook without the flag
+
+A `get_dataobj` override that does not declare `frame_range: True` no longer receives
+`axis`, `frames`, `cycle_index` or `cycle_count`. Core removes them from the call, lets
+the hook return the full result, and slices that result on the frame axis itself (a tuple
+result is sliced element by element). The first such call per scan logs a debug line.
+Selecting still works, but the hook produces the whole series every time. This is a
+behaviour change for hook authors: a hook that used to receive the selection arguments
+no longer sees them. Declare the flag once the hook honors the arguments.
+
+A scan without a hook, and a hook without a `get_dataobj` override, need no flag: core
+reads the frame blocks itself. `brkraw.api.supports_frame_range(scan)` tells which case
+applies (see the [hook API](../api/hook.md)).
+
+### Example
+
+```python
+def get_dataobj(scan, reco_id=None, *, axis=None, frames=None,
+                cycle_index=None, cycle_count=None, **kwargs):
+    ...  # read only the requested frames and return them
+
+
+def get_hook():
+    return {"get_dataobj": get_dataobj, "frame_range": True}
+```
+
+The flag lives in the returned mapping; the manifest is not changed by it:
+
+```yaml
+# brkraw_hook.yaml (no frame_range key)
+docs: README.md
+specs:
+  - specs/info.yaml
+```
+
+### Why a viewer preview needs it
+
+A viewer preview shows one frame or a short range of a long series. With the flag, the
+hook reads only those frames, so a preview is cheap. Without it, every preview makes the
+hook produce the full series first, which can be slow for hooks that reconstruct from
+raw data. A viewer checks `supports_frame_range(scan)` before it asks for a range.
+
+---
+
 ## Package metadata
 
 `brkraw hook list` displays metadata from the installed Python distribution:

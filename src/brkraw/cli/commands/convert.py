@@ -20,7 +20,8 @@ from typing import Any, Mapping, Optional, Dict, List, Tuple, Sequence, Union, c
 import sys
 
 import numpy as np
-from brkraw.apps.loader.helper import _resolve_hook_kwargs
+from brkraw.apps.loader.helper import _resolve_hook_kwargs, hook_declares_raw_support, raw_only_message
+from brkraw.apps.loader.types import ConvertType
 from brkraw.cli import cache_check
 from brkraw.cli.utils import add_root_argument, load, parse_scan_ids
 from brkraw.cli.hook_args import load_hook_args_yaml, merge_hook_args
@@ -78,6 +79,19 @@ def _convert_scan(loader: Any, scan_id: Any, reco_id: Any, convert_kwargs: Mappi
         logger.info("Retrying scan %s with %s.", scan_id, text)
         retry_kwargs = dict(convert_kwargs, hook_args_by_name=by_name)
         return loader.convert(scan_id, reco_id=reco_id, **retry_kwargs, **selection)
+
+
+def _raw_only_without_hook(loader: Any, scan_ids: Sequence[Any]) -> List[Any]:
+    """Raw-data-only scans (no 2dseq/visu_pars) among ``scan_ids`` that no converter hook covers."""
+    refused: List[Any] = []
+    for sid in scan_ids:
+        scan = loader.get_scan(sid)
+        if not getattr(scan, "raw_only", False):
+            continue
+        loader._prep_scan(sid)  # resolves the converter hook rule for the scan
+        if not hook_declares_raw_support(scan):
+            refused.append(sid)
+    return refused
 
 
 def cmd_convert(args: argparse.Namespace) -> int:
@@ -301,6 +315,22 @@ def _convert_one(args: argparse.Namespace) -> int:
     if not scan_ids:
         logger.error("No scans available for conversion.")
         return 2
+    refused = _raw_only_without_hook(loader, [sid for sid in scan_ids if sid in loader.avail])
+    if refused:
+        for sid in refused:
+            logger.error(raw_only_message(sid))
+        if not batch_all:
+            logger.error("Nothing was written.")
+            return 2
+        scan_ids = [sid for sid in scan_ids if sid not in refused]
+        if not scan_ids:
+            logger.error("No convertible scan in this dataset; nothing was written.")
+            return 2
+        logger.error(
+            "Other scans are converted; the command exits 2 because %d raw-data-only scan(s) "
+            "were refused.", len(refused),
+        )
+        args._raw_refused = list(refused)
     if not batch_all:
         # scans named with -s: check them all before anything is written (BRK-0040 2)
         unknown = [sid for sid in scan_ids if sid not in loader.avail]
@@ -568,7 +598,7 @@ def _convert_one(args: argparse.Namespace) -> int:
         else:
             logger.error("No NIfTI outputs generated.")
         return 2
-    return 0
+    return 2 if getattr(args, "_raw_refused", None) else 0
 
 
 # ---------------------------------------------------------------------------
@@ -893,7 +923,7 @@ def _convert_with_map_template(
     if total_written == 0:
         logger.error("No outputs generated.")
         return 2
-    return 0
+    return 2 if getattr(args, "_raw_refused", None) else 0
 
 
 def _convert_batch(args: argparse.Namespace) -> int:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 from typing import Any, List, Dict, Optional, Tuple, Union
 
@@ -23,12 +24,30 @@ def _iter_rule_files(rules_dir: Path) -> List[Path]:
     return sorted({p.resolve() for p in files})
 
 
+_RULE_FILE_CACHE: Dict[Path, Tuple[Tuple[int, int], Dict[str, Any]]] = {}
+
+
+def clear_rule_file_cache() -> None:
+    _RULE_FILE_CACHE.clear()
+
+
 def _load_rule_file(path: Path) -> Dict[str, Any]:
+    try:
+        st = path.stat()
+        stamp: Optional[Tuple[int, int]] = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        stamp = None
+    if stamp is not None:
+        entry = _RULE_FILE_CACHE.get(path)
+        if entry is not None and entry[0] == stamp:
+            return copy.deepcopy(entry[1])
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise ValueError(f"Rule file must be a mapping: {path}")
+    if stamp is not None:
+        _RULE_FILE_CACHE[path] = (stamp, copy.deepcopy(data))
     return data
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
+from functools import lru_cache
 from importlib import resources
 
 try:
@@ -50,6 +51,11 @@ def validate_prune_spec(spec: Mapping[str, Any], schema_path: Optional[Path] = N
 def _load_schema(schema_path: Optional[Path]) -> Dict[str, Any]:
     if schema_path is not None:
         return yaml.safe_load(schema_path.read_text(encoding="utf-8"))
+    return _load_packaged_schema()
+
+
+@lru_cache(maxsize=None)
+def _load_packaged_schema() -> Dict[str, Any]:
     if __package__ is None:
         raise RuntimeError("Package context required to load pruner schema.")
     with resources.files("brkraw.schema").joinpath("pruner.yaml").open(

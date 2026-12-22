@@ -16,8 +16,9 @@ from __future__ import annotations
 import math
 import os
 import sys
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TextIO, Union
+from typing import Any, Callable, Dict, List, Optional, TextIO, Union
 
 from ..core import cache as cache_core
 from ..core import config as config_core
@@ -26,6 +27,11 @@ ENV_DISABLE = "BRKRAW_NO_CACHE_CHECK"
 CONFIG_KEY = "warn_size_gb"
 DEFAULT_WARN_SIZE_GB = 10.0
 GB = 1024 ** 3
+INTERVAL_KEY = "check_interval_hours"
+DEFAULT_INTERVAL_HOURS = 24.0
+BUDGET_KEY = "check_budget_s"
+DEFAULT_BUDGET_S = 2.0
+STAMP_NAME = ".cache_check_stamp"
 #: Commands that manage the cache or the config themselves: no check before them.
 SKIP_COMMANDS = frozenset({"cache", "config", "init"})
 YES = frozenset({"y", "yes"})
@@ -60,6 +66,53 @@ def entry_table(entries: List[Dict[str, Any]]) -> List[str]:
     width = max(len(entry_label(e)) for e in entries)
     return [f"  {entry_label(e):<{width}}  {format_size(e['size']):>10}  {e['count']} files"
             for e in entries]
+
+
+def _cache_number(key: str, default: float, root: Optional[Union[str, Path]] = None) -> float:
+    """A ``cache.<key>`` number >= 0; a bad value is reported and the default is used."""
+    try:
+        section = config_core.resolve_config(root=root).get("cache")
+    except Exception:  # an unreadable config must not stop the command
+        section = None
+    value: Any = default
+    if isinstance(section, dict) and key in section:
+        value = section[key]
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        num = float(value)
+        if num < 0 or num != num:
+            raise ValueError
+    except (TypeError, ValueError):
+        if sys.stderr is not None:
+            print(f"warning: config cache.{key} must be a number >= 0, not {value!r}; "
+                  f"using {default:g}.", file=sys.stderr)
+        return default
+    return num
+
+
+def _stamp_path(root: Optional[Union[str, Path]] = None) -> Path:
+    return config_core.resolve_root(root) / STAMP_NAME
+
+
+def _due(stamp: Path, interval_h: float, now: float) -> bool:
+    """True when the check must run now: interval 0, or a missing, bad or future stamp."""
+    if interval_h <= 0:
+        return True
+    try:
+        last = float(stamp.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return True
+    if last != last or last > now or last < 0:
+        return True
+    return (now - last) >= interval_h * 3600
+
+
+def _write_stamp(stamp: Path, now: float) -> None:
+    try:
+        stamp.write_text(repr(float(now)), encoding="utf-8")
+    except Exception:  # noqa: BLE001 - never fail the command
+        pass
 
 
 def warn_size_bytes(root: Optional[Union[str, Path]] = None) -> Optional[int]:
@@ -118,6 +171,9 @@ def check_cache(
     stdin: Optional[TextIO] = None,
     stderr: Optional[TextIO] = None,
     interactive: Optional[bool] = None,
+    now: Optional[Callable[[], float]] = None,
+    clock: Optional[Callable[[], float]] = None,
+    stamp_path: Optional[Union[str, Path]] = None,
 ) -> Dict[str, Any]:
     """Warn about a large cache before ``command`` and offer to clear entries.
 
@@ -136,12 +192,23 @@ def check_cache(
     limit = warn_size_bytes(root)
     if limit is None:
         return result
+    wall = time.time if now is None else now
+    stamp = Path(stamp_path) if stamp_path is not None else _stamp_path(root)
+    interval_h = _cache_number(INTERVAL_KEY, DEFAULT_INTERVAL_HOURS, root)
+    t0 = wall()
+    if not _due(stamp, interval_h, t0):
+        return result
+    budget_s = _cache_number(BUDGET_KEY, DEFAULT_BUDGET_S, root)
     result["checked"] = True
+    result["partial"] = False
     try:
-        info = cache_core.get_info(root=root, by_entry=True)
+        info, partial = cache_core.scan_entries(
+            root=root, budget_s=budget_s, **({} if clock is None else {"clock": clock}))
     except Exception as exc:  # noqa: BLE001 - a warning must not stop the command
         print(f"warning: could not measure the brkraw cache: {exc}", file=stderr)
         return result
+    _write_stamp(stamp, t0)
+    result["partial"] = bool(partial)
     # what clearing can free: the entries (links are not followed), not the total,
     # which also counts files behind a linked folder (wi-0074-choi-1 F2)
     entries = sorted((e for e in info["entries"] if (e["size"] > 0 or e["count"] > 0)
@@ -152,11 +219,18 @@ def check_cache(
     if size <= limit:
         return result
     result["warned"] = True
-    print(f"warning: the brkraw cache holds {format_size(size)} in {count} files, "
+    atleast = "at least " if partial else ""
+    print(f"warning: the brkraw cache holds {atleast}{format_size(size)} in {count} files, "
           f"more than {format_size(limit)} (cache.{CONFIG_KEY}):", file=stderr)
     print(f"  {info['path']}", file=stderr)
     for line in entry_table(entries):
         print(line, file=stderr)
+    if partial:                         # sizes are lower bounds: no per-entry question
+        print("  (partial measurement: the check stopped at its time budget "
+              f"cache.{BUDGET_KEY}.) Nothing was deleted. Run 'brkraw cache info' for the exact sizes "
+              "and 'brkraw cache clear --only NAME' to free space "
+              f"(or turn this off with cache.{CONFIG_KEY}: 0 or {ENV_DISABLE}=1).", file=stderr)
+        return result
     if interactive is None:
         interactive = is_interactive(stdin, stderr)
     if not interactive:

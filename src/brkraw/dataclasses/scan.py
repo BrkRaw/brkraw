@@ -13,6 +13,7 @@ class Scan(DatasetNode):
     scan_id: int
     relroot: str
     recos: Dict[int, Reco] = field(default_factory=dict)
+    raw_only: bool = False
     _cache: Dict[str, object] = field(default_factory=dict, init=False, repr=False)
 
     @classmethod
