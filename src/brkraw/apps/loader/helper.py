@@ -73,6 +73,7 @@ __all__ = [
     "resolve_reco_id",
     "resolve_data_and_affine",
     "resolve_converter_hook",
+    "converter_hook_name",
     "search_parameters",
     "get_dataobj",
     "get_affine",
@@ -696,6 +697,45 @@ def _load_rules(base):
     return rules
 
 
+def _select_converter_hook(
+    scan: "ScanLoader",
+    base: Path,
+) -> Tuple[Optional[str], Optional[Mapping[str, Any]], Optional[Exception]]:
+    """Pick the converter hook the rules under ``base`` give for a scan.
+
+    Returns ``(name, entry, error)``. ``name`` is None when no rule selects a
+    hook. ``entry`` is None or empty when the named hook cannot be used, and
+    ``error`` then holds the reason if loading it failed. Nothing is applied to
+    the scan and nothing above debug level is logged.
+    """
+    rules = _load_rules(base)
+    if not rules:
+        return None, None, None
+    try:
+        hook_name = select_rule_use(
+            scan,
+            rules.get("converter_hook", []),
+            base=base,
+            resolve_paths=False,
+        )
+    except Exception as exc:
+        logger.debug(
+            "Converter hook rule selection failed for scan %s: %s",
+            getattr(scan, "scan_id", "?"),
+            exc,
+            exc_info=True,
+        )
+        hook_name = None
+    if not isinstance(hook_name, str):
+        logger.debug("No converter hook selected for scan %s.", getattr(scan, "scan_id", "?"))
+        return None, None, None
+    try:
+        entry = converter_core.resolve_hook(hook_name)
+    except Exception as exc:
+        return hook_name, None, exc
+    return hook_name, entry, None
+
+
 def resolve_converter_hook(
     scan: "Scan",
     base: Path,
@@ -703,47 +743,56 @@ def resolve_converter_hook(
     affine_decimals: int = 6,
 ):
     scan = cast(ScanLoader, scan)
-    rules = _load_rules(base)
-    if rules:
-        try:
-            hook_name = select_rule_use(
+    hook_name, entry, error = _select_converter_hook(scan, base)
+    if hook_name is not None:
+        if error is not None:
+            logger.warning(
+                "Converter hook %r not available: %s",
+                hook_name,
+                error,
+            )
+        if entry:
+            logger.debug("Applying converter hook: %s", hook_name)
+            scan._converter_hook_name = hook_name
+            apply_converter_hook(
                 scan,
-                rules.get("converter_hook", []),
-                base=base,
-                resolve_paths=False,
+                entry,
+                affine_decimals=affine_decimals,
             )
-        except Exception as exc:
-            logger.debug(
-                "Converter hook rule selection failed for scan %s: %s",
-                getattr(scan, "scan_id", "?"),
-                exc,
-                exc_info=True,
-            )
-            hook_name = None
-    
-        if isinstance(hook_name, str):
-            try:
-                entry = converter_core.resolve_hook(hook_name)
-            except Exception as exc:
-                logger.warning(
-                    "Converter hook %r not available: %s",
-                    hook_name,
-                    exc,
-                )
-                entry = None
-            if entry:
-                logger.debug("Applying converter hook: %s", hook_name)
-                scan._converter_hook_name = hook_name
-                apply_converter_hook(
-                    scan,
-                    entry,
-                    affine_decimals=affine_decimals,
-                )
-            else:
-                logger.debug("Converter hook %r resolved to no entry.", hook_name)
         else:
-            logger.debug("No converter hook selected for scan %s.", getattr(scan, "scan_id", "?"))
+            logger.debug("Converter hook %r resolved to no entry.", hook_name)
     scan._hook_resolved = True
+
+
+def converter_hook_name(
+    scan: "Scan",
+    root: Optional[Union[str, Path]] = None,
+) -> Optional[str]:
+    """Return the name of the converter hook brkraw uses for a scan.
+
+    The answer is the one for conversion with hooks enabled. The question does
+    not apply the hook, change the scan or read image data. For a scan whose
+    hook is already resolved, the stored name is returned and ``root`` is not
+    consulted.
+
+    Args:
+        scan: Scan from a loader, for example ``loader.get_scan(3)``.
+        root: Configuration root holding the rules (default: the default root).
+
+    Returns:
+        The ``use`` value of the selected converter hook rule, or None when no
+        rule selects a hook or the selected hook is not available.
+
+    Example:
+        >>> loader = brkraw.load("/path/to/study")  # doctest: +SKIP
+        >>> converter_hook_name(loader.get_scan(3))  # doctest: +SKIP
+        'sordino'
+    """
+    scan = cast(ScanLoader, scan)
+    if getattr(scan, "_hook_resolved", False):
+        return getattr(scan, "_converter_hook_name", None)
+    hook_name, entry, _ = _select_converter_hook(scan, resolve_root(root))
+    return hook_name if entry else None
 
 
 def search_parameters(

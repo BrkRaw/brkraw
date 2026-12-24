@@ -212,6 +212,51 @@ hook.uninstall_hook("my-hook-package", force=True)
 
 ---
 
+## Which converter hook a scan uses
+
+```python
+from brkraw.api import converter_hook_name
+```
+
+`converter_hook_name(scan, root=None) -> Optional[str]` returns the name of the
+converter hook brkraw uses for a scan: the `use` value of the selected
+`converter_hook` rule. The answer is the one for conversion with hooks enabled.
+
+Arguments:
+
+- `scan`: a scan from a loader, for example `loader.get_scan(3)`.
+- `root`: the configuration root that holds the rules. None means the default
+  root (`BRKRAW_CONFIG_HOME` when set, else `~/.brkraw`).
+
+It returns None when no rule selects a hook, or when the selected hook is not
+available (for example its package is not installed).
+
+The call does not apply the hook, change the scan or read image data. When the
+hook of a scan is already resolved (for example after `loader.get_affine`), the
+name stored at that time is returned and `root` is not consulted.
+
+A caller that loaded the study with its own configuration root passes the same
+root to this function. `BrukerLoader` has no argument for the root: it takes the
+default root at the time the study is loaded. So, for example, a caller that set
+`BRKRAW_CONFIG_HOME` only while loading must pass that directory as `root`.
+
+```python
+import brkraw
+from brkraw.api import converter_hook_name
+
+loader = brkraw.load("/path/to/study")
+name = converter_hook_name(loader.get_scan(3))
+if name is None:
+    print("no converter hook")
+else:
+    print("converter hook:", name)
+```
+
+Extensions use this function. They do not read private names such as
+`scan._converter_hook_name`.
+
+---
+
 ## Frame range and raw layout
 
 ```python

@@ -34,7 +34,7 @@ def main() -> int:
         "commit) and nothing else was merged since, start it by hand:\n"
         f"  gh workflow run release_on_merge.yml --repo BrkRaw/brkraw -f tag={version} -f run_release=true\n"
         "If the tag exists but the release failed:\n"
-        f"  gh workflow run release.yml --repo BrkRaw/brkraw -f tag={version}",
+        f"  gh workflow run release.yml --repo BrkRaw/brkraw --ref {version} -f tag={version}",
         file=sys.stderr,
     )
     return 2

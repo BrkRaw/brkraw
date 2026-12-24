@@ -314,8 +314,10 @@ If `Release On Merge` skipped the tag (no label, or no PR found for the merge
 commit) and nothing else was merged since, start it by hand:
 `gh workflow run release_on_merge.yml --repo BrkRaw/brkraw -f tag=<version> -f run_release=true`.
 If the tag exists but a later step failed, run that workflow again with
-`gh workflow run release.yml --repo BrkRaw/brkraw -f tag=<version>` or
-`gh workflow run publish.yml --repo BrkRaw/brkraw -f target=pypi -f tag=<version>`.
+`gh workflow run release.yml --repo BrkRaw/brkraw --ref <version> -f tag=<version>` or
+`gh workflow run publish.yml --repo BrkRaw/brkraw --ref <version> -f target=pypi -f tag=<version>`.
+Keep `--ref <version>`: without it GitHub runs the workflow file on `main`,
+which can be older than the released tag.
 These re-runs work for tags made after `scripts/verify_release_version.py` was
 added; an older tag (0.6.1rc2 and before) does not contain that script, so the
 version check stops the re-run.

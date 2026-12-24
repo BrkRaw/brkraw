@@ -19,6 +19,7 @@ __all__ = [
     "hook",
     "hook_manager",
     "hook_resolver",
+    "converter_hook_name",
     "scale_frames",
     "pruner",
     "rules",
@@ -52,6 +53,7 @@ _LAZY: Dict[str, Tuple[str, str | None]] = {
     "hook_manager": ("brkraw.apps", "hook"),
     "addon_manager": ("brkraw.apps", "addon"),
     "hook_resolver": ("brkraw.apps.loader.helper", "resolve_converter_hook"),
+    "converter_hook_name": ("brkraw.apps.loader.helper", "converter_hook_name"),
     # per-frame slope/offset rule for converter hooks (0.6.0rc2, BRK-0046)
     "scale_frames": ("brkraw.apps.loader.helper", "scale_frames"),
     "config": ("brkraw.core", "config"),
@@ -122,6 +124,7 @@ if TYPE_CHECKING:
     from brkraw.apps.loader import info as info_resolver
     from brkraw.apps.loader.info import transform as transform
     from brkraw.apps.loader.helper import resolve_converter_hook as hook_resolver
+    from brkraw.apps.loader.helper import converter_hook_name as converter_hook_name
     from brkraw.apps.loader.helper import scale_frames as scale_frames
     from brkraw.apps.loader.helper import supports_frame_range as supports_frame_range
     from brkraw.resolver.image import raw_layout as raw_layout

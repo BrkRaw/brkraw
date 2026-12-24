@@ -48,6 +48,27 @@ version that is listed on TestPyPI (`--skip-testpypi` turns that query off).
 release branch does not exist (for example after it was deleted), only `main`
 is checked.
 
+## Where the release workflows run
+
+GitHub runs the copy of a workflow file from the ref the run is started on; a
+start by `workflow_dispatch` without `--ref` uses the default branch, `main`.
+`main` holds the last final release, so its copy can be older than the version
+being released.
+
+| Workflow | Runs from |
+| --- | --- |
+| `release_on_merge.yml` | the pushed branch (`main` or `release/X.Y.Z`); by hand, the branch given with `--ref` |
+| `release.yml` | the released tag: `release_on_merge.yml` starts it with `--ref <tag>` |
+| `publish.yml` | the released tag: `release.yml` starts it with `--ref <tag>` |
+| `docs.yml` | `main`: `release.yml` starts it without `--ref` (final releases only) |
+
+To start `release.yml` or `publish.yml` again by hand, pass `--ref <tag>`
+together with `-f tag=<tag>`, so that the run uses the workflow file of that
+tag. The commands are in
+[Contributing](contributing.md#release-and-publishing-github-actions).
+`scripts/test_workflow_refs.py` checks that no workflow starts `release.yml` or
+`publish.yml` without `--ref`.
+
 ## Main keeps only final releases
 
 `main` holds the last final release. New work goes to `release/X.Y.Z`.
