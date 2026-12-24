@@ -9,19 +9,26 @@ identical.
 from __future__ import annotations
 
 import inspect
+import logging
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
 import pytest
 
+import brkraw
 from brkraw.apps.loader import helper as loader_helper
 from brkraw.resolver import affine as affine_mod
 from brkraw.resolver.affine import (
+    DEFAULT_SUBJECT_TYPE,
     _apply_pose_step,
     _subject_ras_steps,
+    get_subject_type_and_position,
     unwrap_to_scanner_xyz,
     wrap_to_subject_ras,
 )
+from brkraw.resolver.helpers import get_file
+from tests.helpers import make_synthetic_study
 
 # (subject type, pose, labels of scanner +x/+y/+z, [(step, labels after step), ...])
 POSE_TABLE = [
@@ -235,11 +242,98 @@ def test_other_types_use_only_the_foot_turn(subject_type) -> None:
         assert np.allclose(unwrap_to_scanner_xyz(affine, subject_type, pose), turn @ affine)
 
 
-def test_missing_subject_type_is_biped() -> None:
+POSES = [f"{h}_{g}" for h in ("Head", "Foot") for g in ("Supine", "Prone", "Left", "Right")]
+
+
+@pytest.mark.parametrize("missing", [None, ""])
+@pytest.mark.parametrize("pose", POSES)
+def test_missing_subject_type_is_quadruped(pose, missing) -> None:
     affine = synthetic_affine(seed=5)
-    for pose in ("Head_Left", "Foot_Right"):
-        assert np.allclose(wrap_to_subject_ras(affine, None, pose), wrap_to_subject_ras(affine, "Biped", pose))
-        assert np.allclose(unwrap_to_scanner_xyz(affine, None, pose), unwrap_to_scanner_xyz(affine, "Biped", pose))
+    assert DEFAULT_SUBJECT_TYPE == "Quadruped"
+    assert _subject_ras_steps(missing, pose) == _subject_ras_steps("Quadruped", pose)
+    assert np.allclose(wrap_to_subject_ras(affine, missing, pose), wrap_to_subject_ras(affine, "Quadruped", pose))
+    scanner = unwrap_to_scanner_xyz(affine, missing, pose)
+    assert np.allclose(scanner, unwrap_to_scanner_xyz(affine, "Quadruped", pose))
+    # the scanner space is what 0.6.1 gave, which assumed Biped
+    assert np.allclose(scanner, unwrap_to_scanner_xyz(affine, "Biped", pose))
+
+
+def test_default_subject_type_is_public() -> None:
+    from brkraw import api
+
+    assert "DEFAULT_SUBJECT_TYPE" in api.__all__
+    assert api.DEFAULT_SUBJECT_TYPE == affine_mod.DEFAULT_SUBJECT_TYPE
+
+
+# --- a dataset that records no subject type, read through the loader -----------
+def _study_without_type(root: Path, pose: str = "Head_Supine") -> Path:
+    study = make_synthetic_study(root)
+    for path in [study / "subject", *study.rglob("visu_pars")]:
+        lines = path.read_text(encoding="utf-8").split("\n")
+        lines = [ln for ln in lines if not ln.startswith(("##$VisuSubjectType=", "##$SUBJECT_type="))]
+        text = "\n".join(lines).replace("VisuSubjectPosition=Head_Supine", f"VisuSubjectPosition={pose}")
+        path.write_text(text, encoding="utf-8")
+    return study
+
+
+def _assumed(caplog) -> List[str]:
+    return [r.getMessage() for r in caplog.records if "No subject type is recorded" in r.getMessage()]
+
+
+@pytest.mark.parametrize("pose", POSES)
+def test_loader_affines_without_subject_type(tmp_path, pose) -> None:
+    scan = brkraw.load(str(_study_without_type(tmp_path / "s", pose))).get_scan(1)
+    raw = scan.get_affine(1, space="raw")
+    # raw and scanner are unchanged from 0.6.1 (which assumed Biped)
+    scanner = scan.get_affine(1, space="scanner")
+    assert np.allclose(scanner, unwrap_to_scanner_xyz(raw, "Biped", pose), atol=1e-5)
+    got = scan.get_affine(1)
+    assert np.allclose(got, scan.get_affine(1, override_subject_type="Quadruped"))
+    assert np.allclose(got, wrap_to_subject_ras(scanner, "Quadruped", pose), atol=1e-5)
+    # override Biped gives the 0.6.1 affine
+    biped = scan.get_affine(1, override_subject_type="Biped")
+    assert np.allclose(biped, wrap_to_subject_ras(scanner, "Biped", pose), atol=1e-5)
+
+
+def test_assumed_subject_type_is_warned_once_per_dataset(tmp_path, caplog) -> None:
+    study = _study_without_type(tmp_path / "s")
+    caplog.set_level(logging.WARNING)
+    loader = brkraw.load(str(study))
+    for sid in (1, 3):
+        loader.get_scan(sid).get_affine(1, space="raw")
+        loader.get_scan(sid).get_affine(1, space="scanner")
+        loader.get_scan(sid).get_affine(1, override_subject_type="Biped")
+    assert _assumed(caplog) == []
+
+    for sid in (1, 3):
+        loader.get_scan(sid).get_affine(1)
+        loader.get_scan(sid).get_affine(1, override_subject_pose="Head_Prone")
+    brkraw.load(str(study)).get_scan(1).get_affine(1)  # same dataset, new loader
+    messages = _assumed(caplog)
+    assert len(messages) == 1
+    assert "assuming Quadruped" in messages[0]
+    assert "--override-subject-type" in messages[0] and "override_subject_type" in messages[0]
+
+    brkraw.load(str(_study_without_type(tmp_path / "other"))).get_scan(1).get_affine(1)
+    assert len(_assumed(caplog)) == 2
+
+
+def test_recorded_subject_type_is_not_warned(tmp_path, caplog) -> None:
+    study = make_synthetic_study(tmp_path / "s")
+    caplog.set_level(logging.WARNING)
+    brkraw.load(str(study)).get_scan(1).get_affine(1)
+    assert _assumed(caplog) == []
+
+
+def test_assumed_subject_type_is_not_reported_as_recorded(tmp_path) -> None:
+    loader = brkraw.load(str(_study_without_type(tmp_path / "s")))
+    scan = loader.get_scan(1)
+    scan.get_affine(1)
+    visu_pars = get_file(scan.avail[1], "visu_pars")
+    assert get_subject_type_and_position(visu_pars) == (None, "Head_Supine")
+    assert affine_mod.resolve(scan, 1)["subject_type"] is None
+    info = repr(loader.info(as_dict=True))
+    assert "Quadruped" not in info and "Biped" not in info
 
 
 # --- override path of get_affine (helper.py) is unchanged --------------------

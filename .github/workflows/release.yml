@@ -57,18 +57,24 @@ jobs:
           else
             echo "value=false" >> "$GITHUB_OUTPUT"
           fi
+      # Before the release: no section for the tag stops the job here.
+      - name: Extract the release notes of this version
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: python3 scripts/release_notes_section.py --tag "$TAG" --output "$RUNNER_TEMP/release-notes.md"
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.value }}
           name: ${{ steps.tag.outputs.value }}
-          body_path: RELEASE_NOTES.md
+          body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ steps.prerelease.outputs.value }}
       - name: Post release announcement
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           TAG_NAME: ${{ steps.tag.outputs.value }}
+          NOTES_FILE: ${{ runner.temp }}/release-notes.md
           RELEASE_URL: https://github.com/${{ github.repository }}/releases/tag/${{ steps.tag.outputs.value }}
         run: |
           python3 - <<'PY'
@@ -83,7 +89,7 @@ jobs:
           release_url = os.environ["RELEASE_URL"]
           owner, name = repo.split("/")
 
-          notes = Path("RELEASE_NOTES.md").read_text(encoding="utf-8").strip()
+          notes = Path(os.environ["NOTES_FILE"]).read_text(encoding="utf-8").strip()
           title = f"Release {tag}"
           body = f"[Release {tag}]({release_url})\n\n{notes}"
 

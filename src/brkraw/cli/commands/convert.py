@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import warnings
 from pathlib import Path
 from typing import Any, Mapping, Optional, Dict, List, Tuple, Sequence, Union, cast, get_args
@@ -31,6 +32,7 @@ from brkraw.resolver import nifti as nifti_resolver
 from brkraw.specs import context_map as context_map_core
 from brkraw.specs.remapper import drop_none
 from brkraw.specs.context_map import output as cm_output
+from brkraw.specs.rules import load_rules, select_rule_specs
 from brkraw.resolver.nifti import XYZUNIT, TUNIT, Nifti1HeaderContents
 from brkraw.resolver.affine import SubjectPose, SubjectType
 from brkraw.apps.loader.types import AffineSpace
@@ -96,9 +98,52 @@ def _raw_only_without_hook(loader: Any, scan_ids: Sequence[Any]) -> List[Any]:
 
 def cmd_convert(args: argparse.Namespace) -> int:
     """Entry point of `brkraw convert`: one dataset, or every dataset in a folder with --batch."""
+    args._metadata_warned = set()  # shared by every dataset of a --batch run
     if getattr(args, "batch", False):
         return _convert_batch(args)
     return _convert_one(args)
+
+
+def _warn_missing_metadata(args: argparse.Namespace, loader: Any, scan_id: Any, reco_id: Any) -> None:
+    """Say why a sidecar gets no metadata (nothing is said when a metadata spec matches).
+
+    "No rule installed" and "rules unreadable" are logged once per command run,
+    "no rule matches" once per scan/reco. Only logs: files and exit codes do not change.
+    """
+    warned = getattr(args, "_metadata_warned", None)
+    if warned is None:
+        warned = args._metadata_warned = set()
+    try:
+        base = config_core.resolve_root(None)
+        try:
+            rules = load_rules(root=base, validate=False).get("metadata_spec", [])
+        except Exception as exc:
+            if "unreadable" not in warned:
+                warned.add("unreadable")
+                logger.warning("Metadata rules cannot be read, so the JSON sidecar has no metadata: %s", exc)
+            return
+        if not rules:
+            if "not-installed" not in warned:
+                warned.add("not-installed")
+                command = "brkraw init --install-default"
+                if getattr(args, "root", None):
+                    command = f"{command} --root {shlex.quote(str(args.root))}"
+                logger.warning(
+                    "No metadata rule is installed, so the JSON sidecar has no metadata. "
+                    "To install the default rules, run: %s",
+                    command,
+                )
+            return
+        key = (str(args.path), scan_id, reco_id)
+        if key in warned:
+            return
+        base_use, overlays = select_rule_specs(loader.get_scan(scan_id), rules, base=base)
+        if base_use is None and not overlays:
+            warned.add(key)
+            label = f"scan {scan_id}" + (f" reco {reco_id}" if reco_id is not None else "")
+            logger.warning("No installed metadata rule matches %s, so its JSON sidecar has no metadata.", label)
+    except Exception as exc:  # noqa: BLE001 - a notice must never stop a conversion
+        logger.debug("Could not check the metadata rules for scan %s: %s", scan_id, exc)
 
 
 def _convert_one(args: argparse.Namespace) -> int:
@@ -578,8 +623,12 @@ def _convert_one(args: argparse.Namespace) -> int:
                 if args.sidecar:
                     if plan is not None:
                         sidecar_meta = _sidecar_for_part(plan, part)
+                        missing = not meta_base
                     else:
                         sidecar_meta = loader.get_metadata(scan_id, reco_id=reco_id, for_sidecar=True)
+                        missing = sidecar_meta is None
+                    if missing:
+                        _warn_missing_metadata(args, loader, scan_id, reco_id)
 
                 if args.no_convert:
                     for path in output_paths:
@@ -819,6 +868,7 @@ def _convert_with_map_template(
                     "label": label + (f" part {part_no}" if part_no else ""),
                     "selection": _selection_for(part, default_selection),
                     "sidecar": _sidecar_for_part(plan, part) if args.sidecar else None,
+                    "no_metadata": bool(args.sidecar) and not meta_base,
                     "outputs": [],
                 }
                 groups.append(group)
@@ -891,6 +941,8 @@ def _convert_with_map_template(
         paths = [item["path"] for item in group["outputs"]]
         _ensure_output_dirs(paths)
         if args.no_convert:
+            if group["no_metadata"]:
+                _warn_missing_metadata(args, loader, scan_id, reco_id)
             for path in paths:
                 _write_sidecar(path, group["sidecar"])
                 total_written += 1
@@ -914,6 +966,8 @@ def _convert_with_map_template(
         if len(nii_list) != len(paths):
             logger.error("%s: %d outputs planned, %d converted.", group["label"], len(paths), len(nii_list))
             return 2
+        if group["no_metadata"]:
+            _warn_missing_metadata(args, loader, scan_id, reco_id)
         for path, obj in zip(paths, nii_list):
             obj.to_filename(str(path))
             logger.info("Wrote NIfTI: %s", path)

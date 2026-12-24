@@ -44,6 +44,7 @@ from .helper import (
     get_dataobj as _get_dataobj,
     get_metadata as _get_metadata,
     get_nifti1image as _get_nifti1image,
+    scale_frames as _scale_frames,
     resolve_reco_id as _resolve_reco_id,
     search_parameters as _search_parameters,
     apply_converter_hook as _apply_converter_hook,
@@ -381,6 +382,17 @@ class BrukerLoader:
         # scan.get_nifti1image expects one entry per slice pack
         dataobjs = dataobj if isinstance(dataobj, tuple) else (dataobj,)
         affines = affine if isinstance(affine, tuple) else (affine,)
+        # per-frame slope/offset are applied to the data as convert() does;
+        # a converter hook's own methods are left alone
+        scaling: Dict[str, Any] = {}
+        if (
+            getattr(scan.get_dataobj, "__func__", None) is _get_dataobj
+            and getattr(scan.get_nifti1image, "__func__", None) is _get_nifti1image
+            and (override_header or {}).get("slope_inter") is None
+        ):
+            dataobjs, applied = _scale_frames(scan, resolved_reco_id, dataobjs)
+            if applied:
+                scaling["scaling_applied"] = True
         return scan.get_nifti1image(
             resolved_reco_id,
             cast("Tuple[np.ndarray, ...]", dataobjs),
@@ -388,6 +400,7 @@ class BrukerLoader:
             override_header=override_header,
             xyz_units=xyz_units,
             t_units=t_units,
+            **scaling,
         )
 
     def convert(

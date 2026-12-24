@@ -194,7 +194,7 @@ def sandbox(tmp_path: Path) -> Sandbox:
             "FAKE_REAL_GIT": REAL_GIT,
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_TERMINAL_PROMPT": "0",
-            # Any HTTP(S) call from a script (urllib honours these) goes to a
+            # Any HTTP(S) call from a script (urllib honors these) goes to a
             # closed local port and fails, so a network call shows as an error.
             "HTTP_PROXY": "http://127.0.0.1:9",
             "HTTPS_PROXY": "http://127.0.0.1:9",
@@ -561,7 +561,9 @@ def test_final_release_starts_docs_deployment() -> None:
 
 def test_ci_runs_when_scripts_change() -> None:
     triggers = _workflow("ci.yml")["on"]
-    assert triggers["push"]["branches"] == ["main", "import/**"]
+    # "release/**" is optional here; scripts/test_ci_stages.py asserts that it is there.
+    branches = set(triggers["push"]["branches"])
+    assert {"main", "import/**"} <= branches <= {"main", "import/**", "release/**"}
     assert "paths" not in triggers["push"]
     # pull_request is unfiltered: every PR runs CI, scripts changes included.
     assert not (triggers["pull_request"] or {}).get("paths")

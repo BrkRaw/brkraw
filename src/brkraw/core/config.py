@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import copy
 import os
 from dataclasses import dataclass
+from functools import lru_cache
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Tuple, Union
 
 import yaml
 
@@ -147,6 +149,7 @@ def ensure_initialized(
     paths.cache_dir.mkdir(parents=True, exist_ok=True)
     if create_config and not paths.config_file.exists():
         paths.config_file.write_text(DEFAULT_CONFIG_YAML, encoding="utf-8")
+        clear_config_cache()
     return paths
 
 
@@ -163,17 +166,38 @@ def cache_dir(root: Optional[Union[str, Path]] = None) -> Path:
     return get_paths(root=root).cache_dir
 
 
+# Parsed config.yaml files: absolute path -> ((mtime_ns, size), data).
+# Missing and broken files are not stored.
+_CONFIG_CACHE: Dict[str, Tuple[Tuple[int, int], Dict[str, Any]]] = {}
+
+
+def clear_config_cache() -> None:
+    """Forget the parsed config.yaml files, so the next load reads them again."""
+    _CONFIG_CACHE.clear()
+
+
 def load_config(root: Optional[Union[str, Path]] = None) -> Optional[Dict[str, Any]]:
+    """Return config.yaml as a new dictionary (the caller's own), or None without a file.
+
+    An unchanged file (path, modification time in ns, size) is parsed once per process.
+    """
     paths = get_paths(root)
     if not paths.config_file.exists():
         return None
+    key = os.path.abspath(paths.config_file)
+    st = paths.config_file.stat()
+    stamp = (st.st_mtime_ns, st.st_size)
+    entry = _CONFIG_CACHE.get(key)
+    if entry is not None and entry[0] == stamp:
+        return copy.deepcopy(entry[1])
     with paths.config_file.open("r", encoding="utf-8") as handle:
         data = yaml.safe_load(handle)
     if data is None:
-        return {}
+        data = {}
     if not isinstance(data, dict):
         raise ValueError("config.yaml must contain a YAML mapping at the top level.")
-    return data
+    _CONFIG_CACHE[key] = (stamp, data)
+    return copy.deepcopy(data)
 
 
 def load(root: Optional[Union[str, Path]] = None) -> Optional[Dict[str, Any]]:
@@ -188,18 +212,25 @@ def write_config(data: Dict[str, Any], root: Optional[Union[str, Path]] = None) 
         yaml.safe_dump(data, sort_keys=False),
         encoding="utf-8",
     )
+    clear_config_cache()
 
 
 def reset_config(root: Optional[Union[str, Path]] = None) -> None:
     paths = ensure_initialized(root=root, create_config=False, exist_ok=True)
     paths.config_file.write_text(DEFAULT_CONFIG_YAML, encoding="utf-8")
+    clear_config_cache()
+
+
+@lru_cache(maxsize=1)
+def _parse_default_config(text: str) -> Any:
+    return yaml.safe_load(text)
 
 
 def default_config() -> Dict[str, Any]:
-    data = yaml.safe_load(DEFAULT_CONFIG_YAML)
+    data = _parse_default_config(DEFAULT_CONFIG_YAML)
     if not isinstance(data, dict):
         return {}
-    return _normalize_config(data)
+    return _normalize_config(copy.deepcopy(data))
 
 
 def resolve_config(root: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
@@ -240,6 +271,7 @@ def clear_config(
         return
     if paths.config_file.exists() and not keep_config:
         paths.config_file.unlink()
+        clear_config_cache()
     if paths.rules_dir.exists() and not keep_rules:
         _remove_tree(paths.rules_dir)
     if paths.specs_dir.exists() and not keep_specs:

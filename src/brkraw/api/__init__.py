@@ -29,6 +29,7 @@ __all__ = [
     "transform",
     "info_resolver",
     "affine_resolver",
+    "DEFAULT_SUBJECT_TYPE",
     "shape_resolver",
     "image_resolver",
     "raw_layout",
@@ -61,6 +62,8 @@ _LAZY: Dict[str, Tuple[str, str | None]] = {
 
     # resolvers
     "affine_resolver": ("brkraw.resolver", "affine"),
+    # subject type assumed when a dataset records none
+    "DEFAULT_SUBJECT_TYPE": ("brkraw.resolver.affine", "DEFAULT_SUBJECT_TYPE"),
     "shape_resolver": ("brkraw.resolver", "shape"),
     "image_resolver": ("brkraw.resolver", "image"),
     "raw_layout": ("brkraw.resolver.image", "raw_layout"),
@@ -122,6 +125,7 @@ if TYPE_CHECKING:
     from brkraw.apps.loader.helper import scale_frames as scale_frames
     from brkraw.apps.loader.helper import supports_frame_range as supports_frame_range
     from brkraw.resolver.image import raw_layout as raw_layout
+    from brkraw.resolver.affine import DEFAULT_SUBJECT_TYPE as DEFAULT_SUBJECT_TYPE
     from brkraw.apps import addon as addon_manager, hook as hook_manager, loader as loader
     from brkraw.resolver import (
         affine as affine_resolver,

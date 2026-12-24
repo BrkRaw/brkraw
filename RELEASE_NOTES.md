@@ -1,3 +1,39 @@
+# Release v0.6.2b2
+
+This is a beta of 0.6.2. It collects everything merged since 0.6.2b1.
+
+## Changes since 0.6.2b1
+
+- **Change of results:** a dataset that records no subject type (ParaVision 5.1
+  has no `VisuSubjectType`) is now read as `Quadruped` instead of `Biped`.
+  For such data the NIfTI orientation in the default space (`subject_ras`)
+  differs from 0.6.1 and 0.6.2b1. To get the old result, use
+  `brkraw convert --override-subject-type Biped`, or in Python
+  `override_subject_type="Biped"`. The `raw` and `scanner` spaces and datasets
+  with a recorded subject type do not change. A wrongly recorded subject pose
+  is not corrected by this: override it by hand with `--override-subject-pose`
+  (`override_subject_pose`). See `docs/cli/convert.md`.
+- When brkraw assumes the subject type, it logs one warning per dataset (not
+  when you override the type). The assumed type is public as
+  `brkraw.api.DEFAULT_SUBJECT_TYPE`.
+- `brkraw convert --sidecar` now says why a sidecar has no metadata: no
+  metadata rule is installed (once per run, with the command
+  `brkraw init --install-default`), the rules cannot be read (once per run),
+  or no installed rule matches the scan (once per scan and reco). The files
+  and the exit codes are the same as before (brkraw#229).
+- `loader.get_nifti1image()` applies a slope or offset that differs per frame,
+  as `convert()` does. Before, it raised `ValueError`. A converter hook that
+  replaces these methods is left alone.
+- `scan.get_nifti1image()` raises `ValueError` when the slope or offset differs
+  per frame and the data passed in is not scaled. Before, when the number of
+  values equaled the number of slices (for example one value per map with 5
+  slices and 5 maps), values could be applied to slices. Use `convert()`, or
+  pass the data of `scale_frames()` with `scaling_applied=True`.
+- An unchanged `config.yaml` is parsed once per process.
+- CI runs in two stages, and the GitHub release page of a version shows only
+  that version's section of this file. See `docs/dev/releasing.md`.
+- American spelling in the documentation, the source and the tests.
+
 # Release v0.6.2b1
 
 This is a beta of 0.6.2. It collects everything merged since 0.6.1.
@@ -13,7 +49,7 @@ This is a beta of 0.6.2. It collects everything merged since 0.6.1.
   asked frames declares it (a bool, validated with `raw_only`). The hook then receives
   `axis`, `frames` (int, `"start:stop"`, slice or sequence) and the legacy
   `cycle_index`/`cycle_count`. See `docs/dev/hook-packages.md`.
-- Behaviour change for hook authors: a `get_dataobj` override without `frame_range: True`
+- Behavior change for hook authors: a `get_dataobj` override without `frame_range: True`
   no longer receives `axis`, `frames`, `cycle_index` or `cycle_count`. Core calls it
   without them and slices the full result on the frame axis itself.
 - New `brkraw.api.supports_frame_range(scan)`: True when a frame range is read cheaply
@@ -297,7 +333,7 @@ before comparing or combining with 0.5.7 outputs.
   [Contributing](docs/dev/contributing.md).
 - **Test suite cleanup (tests only).** Clearer test names, merged duplicate
   tests, and new coverage for the cli, resolver and specs packages. There is
-  no behaviour change.
+  no behavior change.
 - **Releases run only from main.** A prerelease goes to TestPyPI first; the
   final release goes to PyPI later, also from main
   (`scripts/check_release_ref.py` in the release and publish workflows).
@@ -326,7 +362,7 @@ before comparing or combining with 0.5.7 outputs.
 - **`2dseq` is read by the frames you ask for.** `get_dataobj(..., axis=,
   frames=)` and `convert --axis/--frames` now read only those frames from a
   folder, a stored zip or a compressed zip, instead of reading the whole
-  `2dseq` and cutting afterwards. Measured on a synthetic 150 MiB `2dseq`
+  `2dseq` and cutting afterward. Measured on a synthetic 150 MiB `2dseq`
   (128 x 128 x 16 slices x 300 cycles): asking for 3 cycles took about 3-8 MiB
   of extra memory (was 150 MiB; 407 MiB for a compressed zip), one cycle
   about 1-5 MiB. Values, dtype, shape and the array properties are the same
@@ -347,7 +383,7 @@ before comparing or combining with 0.5.7 outputs.
   damaged, those frames can come back with wrong values where 0.6.0 stopped
   with `BadZipFile`. Reading all of the data still checks it. Check a
   zip you doubt with `python -m zipfile -t file.zip`.
-- A read with `frames` no longer keeps the whole array in the scan afterwards
+- A read with `frames` no longer keeps the whole array in the scan afterward
   (it did in 0.6.0); a later read of the full data reads the file again. If
   the full array is already loaded, `frames` cuts that array as before.
 - **`get_dataobj(cycle_index=...)` no longer changes later reads.** In 0.6.0,
@@ -503,7 +539,7 @@ hashes are the fork's commits (`git log 0.5.7..0.6.0rc2`).
 - Common CLI changes: ParaVision chooser, --root everywhere, convert --batch, init only (a430405)
 - Add failing tests: BIDS docs example, config path pruner_specs, api layout example (17e66ac)
 - config path: add pruner_specs (30e58c8)
-- Tests first: CLI behaviour for rc1 (be7a2b1)
+- Tests first: CLI behavior for rc1 (be7a2b1)
 - init --yes leaves shell files alone, params prints to stdout, one scan-id rule, convert takes several scans with a pre-check (deea079)
 - Tests first: help wording and -r without -s naming skipped scans (401d8ee)
 - Next steps at the end of brkraw -h, one command table, Commands title, addon/hook help and docs; -r without -s names the skipped scans (a2b2af7)

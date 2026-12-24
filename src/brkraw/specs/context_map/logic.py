@@ -65,7 +65,7 @@ class ScanPlan:
 
 
 # ---------------------------------------------------------------------------
-# YAML without base-60 numbers (YAML 1.2 behaviour for "1:30")
+# YAML without base-60 numbers (YAML 1.2 behavior for "1:30")
 # ---------------------------------------------------------------------------
 
 _INT = "tag:yaml.org,2002:int"

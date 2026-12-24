@@ -361,7 +361,7 @@ def test_validation_errors(tmp_path, body, message):
         ("{category: context_map, slicepack_suffix: _sp}", "slicepack_suffix"),
         ("{category: context_map, layout_entries: []}", "old context map"),
         ("{category: context_map, include_mode: strict}", "old context map"),
-        ("{category: context_map, colour: red}", "unknown __meta__"),
+        ("{category: context_map, flavor: red}", "unknown __meta__"),
         ("{category: context_map, on_collision: counter}", "on_collision"),
         ("{category: context_map, layout_template: '{x.a}/{Protocol}'}", "Protocol"),
         ("{category: context_map, layout_template: '{x.a}/{utils.nope}'}", "utils.nope"),

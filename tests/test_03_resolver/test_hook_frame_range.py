@@ -4,7 +4,7 @@
 # - convert filtered kwargs by the callee signature via _filter_read_kwargs (called at 1303 for get_dataobj,
 #   defined at 1534): axis/frames reached a hook only if it named them or took **kwargs; otherwise the
 #   selection was dropped while scale_frames still used it.
-# - No test pinned the old behaviour; the tests below pin the new behaviour.
+# - No test pinned the old behavior; the tests below pin the new behavior.
 """Hook ``frame_range`` declaration, frame selection to hooks and public ``raw_layout`` (office#386 V1).
 
 Synthetic data only.

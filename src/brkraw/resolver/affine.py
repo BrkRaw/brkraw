@@ -24,6 +24,10 @@ SubjectPose: TypeAlias = Literal[
     "Foot_Supine", "Foot_Prone", "Foot_Left", "Foot_Right",
 ]
 
+# Assumed when a dataset records no subject type (PV 5.1 has no VisuSubjectType).
+# Rodent data is the common case. The recorded value itself is never changed.
+DEFAULT_SUBJECT_TYPE: SubjectType = "Quadruped"
+
 
 class ResolvedSlicePack(TypedDict):
     num_slice_packs: int
@@ -269,7 +273,7 @@ def _subject_ras_steps(subject_type: Optional[SubjectType], subject_pose: Subjec
     them in reverse order. The table above lists the labels after each step.
     """
     head_or_foot, gravity = subject_pose.split('_', 1)
-    subject_type = subject_type or 'Biped'  # backward compatibility with PV5.1 (subject_type == None)
+    subject_type = subject_type or DEFAULT_SUBJECT_TYPE  # not recorded (None or empty)
     steps: List[_PoseStep] = []
 
     # Step 1 (foot): Ry +180, a half turn about the vertical axis y.
@@ -325,9 +329,9 @@ def unwrap_to_scanner_xyz(
     Args:
         affine: (4, 4) affine in world/scanner space.
         subject_type: Subject category. Supported values include "Biped",
-            "Quadruped", "Phantom", "OtherAnimal", and "Other". If ``None``,
-            it defaults to ``"Biped"`` for PV5.1 compatibility. Unwrapping is
-            only tested for "Biped" and "Quadruped".
+            "Quadruped", "Phantom", "OtherAnimal", and "Other". If ``None`` or
+            empty (not recorded, as in PV5.1), ``DEFAULT_SUBJECT_TYPE`` is
+            assumed. Unwrapping is only tested for "Biped" and "Quadruped".
         subject_pose: Pose string formatted as
             ``"Head|Foot" + "_" + "Supine|Prone|Left|Right"``. The prefix
             indicates head-first or feet-first entry; the suffix captures the
@@ -337,7 +341,7 @@ def unwrap_to_scanner_xyz(
         Affine reoriented to scanner L-R, bottom-to-top, front-to-back.
     """
     _affine = np.asarray(affine)
-    subject_type = subject_type or 'Biped' # backward compatibility with PV5.1 (subject_type == None)
+    subject_type = subject_type or DEFAULT_SUBJECT_TYPE  # not recorded (None or empty)
     steps = _subject_ras_steps(subject_type, subject_pose)
 
     # Step U0: stored ParaVision frame -> subject RAS+.
@@ -363,8 +367,9 @@ def wrap_to_subject_ras(affine: np.ndarray,
     Args:
         affine: (4, 4) affine in world/scanner space.
         subject_type: Subject category. Supported values include "Biped",
-            "Quadruped", "Phantom", "OtherAnimal", and "Other". If ``None``,
-            it defaults to ``"Biped"`` for PV5.1 compatibility.
+            "Quadruped", "Phantom", "OtherAnimal", and "Other". If ``None`` or
+            empty (not recorded, as in PV5.1), ``DEFAULT_SUBJECT_TYPE`` is
+            assumed.
         subject_pose: Override pose string formatted as
             ``"Head|Foot" + "_" + "Supine|Prone|Left|Right"``. The prefix
             indicates head-first or feet-first entry; the suffix captures the

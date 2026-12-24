@@ -1,9 +1,23 @@
 # Migrating to 0.6
 
-What changes when you move from brkraw 0.5.x to 0.6.0 (and the 0.6.1 fixes),
+What changes when you move from brkraw 0.5.x to 0.6.0 (and in 0.6.1 and 0.6.2),
 and what to do.
 0.6.0 changes names and syntax directly: old names do not keep working as
 aliases (the one exception is the cycle options below).
+
+## brkraw 0.6.2
+
+From 0.6.2b2, one change alters conversion results:
+
+- **Subject type when none is recorded:** a dataset without a subject type
+  (ParaVision 5.1) is read as `Quadruped`; 0.6.1 and 0.6.2b1 read it as
+  `Biped`. Its NIfTI orientation in the default space (`subject_ras`) differs,
+  so convert again before comparing or combining files. For the old result use
+  `--override-subject-type Biped` (Python: `override_subject_type="Biped"`).
+  The `scanner` space and datasets with a recorded type do not change. A
+  wrongly recorded pose still has to be overridden by hand
+  (`--override-subject-pose`). See
+  [Orientation](../cli/convert.md#orientation).
 
 ## brkraw 0.6.1
 

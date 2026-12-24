@@ -64,6 +64,17 @@ Invalid characters in names are replaced.
 | `-c`, `--sidecar` | Write a JSON sidecar next to each NIfTI file (metadata spec plus the context map's `sidecar` fields). Fields whose value is none are left out of the sidecar. An overlay with `sidecar: only` owns the sidecar: only its fields are written. |
 | `--no-convert` | Write sidecars only (needs `-c`). |
 
+The metadata comes from installed metadata rules and specs. A sidecar with no
+metadata is empty (`{}`), or holds only the context map's `sidecar` fields.
+`convert` then logs the reason:
+
+- No metadata rule is installed (once per run). Install the default rules with
+  `brkraw init --install-default` (with `--root DIR` if you convert with it).
+- The metadata rules cannot be read (once per run).
+- No installed metadata rule matches the scan (once per scan and reco).
+
+The warning changes neither the files written nor the exit code.
+
 !!! note "Changed in 0.6.1"
     Slice spacing of 2D data now uses `PVM_SPackArrSliceDistance` alone (it
     already includes the gap). Before, a nonzero slice gap could be counted
@@ -77,6 +88,21 @@ Invalid characters in names are replaced.
 | `-S`, `--space` | Affine space: `raw`, `scanner` or `subject_ras` (default). |
 | `-T`, `--override-subject-type` | Subject type for the subject-view affine (`subject_ras` only). |
 | `-P`, `--override-subject-pose` | Subject pose for the subject-view affine (`subject_ras` only). |
+
+Without an override, the subject type and pose recorded in the dataset are
+used. A dataset that records no subject type (ParaVision 5.1) is read as
+`Quadruped`, and `convert` warns once per dataset. brkraw 0.6.1 and 0.6.2b1
+assumed `Biped`; `--override-subject-type Biped` gives that result. Subject
+types are `Biped`, `Quadruped`, `Phantom`, `Other` and `OtherAnimal`; poses are
+`Head_` or `Foot_` followed by `Supine`, `Prone`, `Left` or `Right`.
+
+Type and pose can be overridden separately or together. A wrongly recorded
+pose is not corrected automatically:
+
+```bash
+brkraw convert /path/to/study -s 3 -o out/ \
+    --override-subject-type Quadruped --override-subject-pose Head_Prone
+```
 
 ## Data
 
