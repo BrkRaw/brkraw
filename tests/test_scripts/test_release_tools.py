@@ -276,6 +276,16 @@ def test_release_prep_updates_every_version_file(sandbox: Sandbox) -> None:
 
 
 def test_release_prep_final_version(sandbox: Sandbox) -> None:
+    # Start from "4 - Beta" whatever the repository's classifier is now.
+    pyproject = sandbox.root / "pyproject.toml"
+    text, count = re.subn(
+        r"Development Status :: [^\"']+",
+        "Development Status :: 4 - Beta",
+        pyproject.read_text(encoding="utf-8"),
+    )
+    assert count == 1
+    pyproject.write_text(text, encoding="utf-8")
+
     result = sandbox.run("release_prep.py", "--version", NEW_FINAL, "--date", "2030-01-02")
     assert result.returncode == 0, result.stderr
     root = sandbox.root

@@ -141,6 +141,12 @@ jobs:
         env:
           TAG: ${{ steps.manual.outputs.value || steps.version.outputs.value }}
         run: python3 scripts/verify_release_version.py --tag "$TAG"
+      - name: Check release notes section
+        if: ${{ steps.version.outputs.changed == 'true' || steps.manual.outputs.changed == 'true' }}
+        env:
+          TAG: ${{ steps.manual.outputs.value || steps.version.outputs.value }}
+        # A missing section must stop the run before a tag exists.
+        run: python3 scripts/release_notes_section.py --tag "$TAG" --output "$RUNNER_TEMP/release_notes.md"
       - name: Create and push tag
         if: ${{ steps.version.outputs.changed == 'true' || steps.manual.outputs.changed == 'true' }}
         run: |

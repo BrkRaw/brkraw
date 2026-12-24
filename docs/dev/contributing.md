@@ -297,8 +297,9 @@ A release follows the `release/<version>` model described in
      tags a prerelease version.
    - `Create Release` checks the tag again with
      `scripts/check_release_ref.py` (a prerelease tag must be on
-     `origin/release/X.Y.Z`; a final tag needs a prerelease of the same
-     version on TestPyPI), creates the GitHub release with this version's section
+     `origin/release/X.Y.Z`; a final tag needs an earlier release candidate
+     `X.Y.ZrcN` of the same version on its history that is on TestPyPI, and a
+     beta is not enough), creates the GitHub release with this version's section
      of `RELEASE_NOTES.md` as its text (a pre-release for `a`, `b` and `rc`), posts it in the
      Discussions category "Announcements" if that exists, and starts
      `Publish Package` (TestPyPI for a pre-release, PyPI otherwise). For a

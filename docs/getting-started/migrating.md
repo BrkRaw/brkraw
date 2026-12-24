@@ -7,7 +7,7 @@ aliases (the one exception is the cycle options below).
 
 ## brkraw 0.6.2
 
-From 0.6.2b2, one change alters conversion results:
+In 0.6.2, one change alters conversion results:
 
 - **Subject type when none is recorded:** a dataset without a subject type
   (ParaVision 5.1) is read as `Quadruped`; 0.6.1 and 0.6.2b1 read it as

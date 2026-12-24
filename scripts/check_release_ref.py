@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Refuse a release unless the tag is on the right branch (and a final one follows a TestPyPI prerelease).
+"""Refuse a release unless the tag is on the right branch (and a final one follows a TestPyPI release candidate).
 
 Main keeps only finals: a prerelease tag must be on origin/release/X.Y.Z, never on main; a final tag may be
 on origin/release/X.Y.Z or on main. A final version X.Y.Z needs an earlier
-prerelease tag X.Y.Z(a|b|rc)N on that history that is also listed on TestPyPI.
-Standard library only, Python 3.9+.
+release candidate X.Y.ZrcN (a tag on that history) that is also listed on TestPyPI; an alpha or a beta does
+not count.
+Standard library only, Python 3.8+.
 """
 import argparse
 import json
@@ -80,23 +81,23 @@ def check(tag, main_ref, skip_testpypi, project=None, release_ref_prefix="origin
         return True, f"prerelease {tag} is on {matched}"
     if not FINAL_RE.match(tag):
         return False, f"tag {tag} is not X.Y.Z or X.Y.Z(a|b|rc)N"
-    pres = []
+    rcs = []
     for t in list_tags():
         m = PRE_RE.match(t)
-        if m and m.group(1) == tag and is_ancestor(f"{t}^{{commit}}", ref):
-            pres.append(t)
-    if not pres:
-        return False, f"final {tag} has no earlier prerelease tag {tag}(a|b|rc)N"
+        if m and m.group(1) == tag and m.group(2) == "rc" and is_ancestor(f"{t}^{{commit}}", ref):
+            rcs.append(t)
+    if not rcs:
+        return False, f"final {tag} has no earlier release candidate {tag}rcN"
     if skip_testpypi:
-        return True, f"final {tag} on {matched} accepted with prerelease {sorted(pres)[-1]} (TestPyPI not checked)"
+        return True, f"final {tag} on {matched} accepted with release candidate {sorted(rcs)[-1]} (TestPyPI not checked)"
     try:
         listed = testpypi_versions(project or project_name())
     except (URLError, OSError, ValueError) as exc:
         return False, f"cannot read TestPyPI: {exc}"
-    ok = [t for t in pres if t in listed]
+    ok = [t for t in rcs if t in listed]
     if not ok:
-        return False, f"no prerelease of {tag} ({', '.join(sorted(pres))}) is listed on TestPyPI"
-    return True, f"final {tag} on {matched} accepted with prerelease {sorted(ok)[-1]} on TestPyPI"
+        return False, f"no release candidate {tag}rcN ({', '.join(sorted(rcs))}) is listed on TestPyPI"
+    return True, f"final {tag} on {matched} accepted with release candidate {sorted(ok)[-1]} on TestPyPI"
 
 
 def main(argv=None):

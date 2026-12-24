@@ -1,3 +1,87 @@
+# Release v0.6.2rc1
+
+Date: 2026-12-24
+
+This is the release candidate of 0.6.2, published to TestPyPI. It contains
+everything in the betas b1, b2 and b3. The code is that of 0.6.2b3. If no
+problem is found, it becomes 0.6.2.
+
+## Changes since 0.6.1
+
+Changes that alter results or can break a caller:
+
+- **Subject type when none is recorded:** a dataset without a subject type
+  (ParaVision 5.1 has no `VisuSubjectType`) is now read as `Quadruped` instead
+  of `Biped`. Its NIfTI orientation in the default space (`subject_ras`)
+  differs from 0.6.1. To get the old result, use
+  `brkraw convert --override-subject-type Biped`, or in Python
+  `override_subject_type="Biped"`. The `raw` and `scanner` spaces and datasets
+  with a recorded subject type do not change. A wrongly recorded subject pose
+  is not corrected by this: override it with `--override-subject-pose`
+  (`override_subject_pose`). brkraw logs one warning per dataset when it
+  assumes the type (not when you override it). The assumed type is public as
+  `brkraw.api.DEFAULT_SUBJECT_TYPE`. See `docs/cli/convert.md`.
+- **`get_nifti1image()` with a slope or offset that differs per frame:**
+  `loader.get_nifti1image()` now applies the values to the data, as `convert()`
+  does. `scan.get_nifti1image()` raises `ValueError` when the data passed in is
+  not scaled (unless `override_header` gives `slope_inter`). Before, when the
+  number of values equaled the number of slices (for example one value per map
+  with 5 slices and 5 maps), values could be applied to slices. Use `convert()`,
+  or pass the data of `scale_frames()` with `scaling_applied=True`. A converter
+  hook that replaces these methods is left alone.
+- **Hooks without `frame_range`:** a converter hook whose `get_dataobj` override
+  does not declare `frame_range: True` no longer receives `axis`, `frames`,
+  `cycle_index` or `cycle_count`. brkraw calls it without them and slices the
+  full result on the frame axis itself. See `docs/dev/hook-packages.md`.
+
+What is new:
+
+- Raw-data-only scans (`method`, `acqp` and `fid` or `rawdata.job*`, but no
+  `2dseq`/`visu_pars`) are found, and `brkraw info` marks them `Raw data only`.
+  `brkraw convert` converts them only with a converter hook that declares
+  `raw_only: True` (for example `brkraw-sordino`). Otherwise it refuses them
+  and exits with code 2; other scans in the same run of all scans are still
+  converted. See `docs/cli/info.md` and `docs/cli/convert.md`.
+- Hook flag `frame_range: True`: a hook that reads only the asked frames
+  declares it and receives the frame selection.
+- `brkraw.api.supports_frame_range(scan)` tells whether a frame range is read
+  cheaply, `brkraw.api.raw_layout(scan, reco_id=None)` describes the stored
+  2dseq without reading its data, and
+  `brkraw.api.converter_hook_name(scan, root=None)` names the converter hook
+  brkraw uses for a scan, or None. See `docs/api/hook.md`.
+- `brkraw convert --sidecar` says why a sidecar has no metadata: no metadata
+  rule is installed (with the command `brkraw init --install-default`), the
+  rules cannot be read, or no installed rule matches the scan (brkraw#229).
+- `loader.get_nifti1image()` accepts the data object and affine of a single
+  slice pack as they are, without a tuple around them.
+
+Speed:
+
+- The cache size check before a command runs at most once per
+  `cache.check_interval_hours` (default 24) and stops after
+  `cache.check_budget_s` seconds (default 2.0). A study opens without resolving
+  every scan, JCAMP parameters are parsed faster, and parameter files, specs,
+  rules and `config.yaml` are parsed once per process.
+
+Release and CI:
+
+- CI runs in two stages, and the GitHub release page of a version shows only that
+  version's section of this file. See `docs/dev/releasing.md`.
+- A final version needs a release candidate on TestPyPI first.
+
+## Moving from 0.6.1
+
+- Convert again if a dataset records no subject type (ParaVision 5.1) and you
+  use the default `subject_ras` space; do not mix old and new files. For the old
+  orientation, pass `--override-subject-type Biped`.
+- Make files again with `convert()` if you made them in Python with
+  `get_nifti1image()` from data with a slope or offset that differs per frame.
+  The old values could be on the wrong slices, so there is no old result to keep.
+- Hook authors: declare `frame_range: True` to keep receiving the frame
+  selection.
+
+Read [Migrating to 0.6](docs/getting-started/migrating.md).
+
 # Release v0.6.2b3
 
 This is a beta of 0.6.2. It collects everything merged since 0.6.2b2.

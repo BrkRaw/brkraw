@@ -22,13 +22,16 @@ only final releases (see below).
    has its own dry-run mode.
 4. After the merge, `release_on_merge.yml` (it runs on pushes to `main` and to
    `release/**`) tags the tip of the pushed branch with the bare version (no
-   `v` prefix), after `scripts/verify_release_version.py` confirms that the tag
-   equals the package version. Tag prereleases `X.Y.ZaN`, `X.Y.ZbN` or
+   `v` prefix). The tag is made only after the version check
+   (`scripts/verify_release_version.py`: the tag equals the package version)
+   and the check that `RELEASE_NOTES.md` has a section for the version
+   (`scripts/release_notes_section.py`). Tag prereleases `X.Y.ZaN`, `X.Y.ZbN` or
    `X.Y.ZrcN` on `release/X.Y.Z`; they are published as GitHub pre-releases
    and to TestPyPI.
 5. Tag the final `X.Y.Z` on `release/X.Y.Z`. It is published to PyPI. A final
-   tag needs an earlier prerelease tag of the same version as an ancestor, and
-   that prerelease must be listed on TestPyPI.
+   tag needs an earlier release candidate tag `X.Y.ZrcN` of the same version
+   as an ancestor, and that release candidate must be listed on TestPyPI. An
+   alpha or a beta is not enough.
 6. Merge `release/X.Y.Z` to `main` by pull request, then delete the branch.
 
 `release.yml` runs by `workflow_dispatch` only (there is no tag-push trigger)
@@ -42,8 +45,10 @@ Every pull request that touches docs runs a strict docs build
 `scripts/check_release_ref.py` guards `release.yml` and `publish.yml`. It
 accepts a tag whose commit is on `origin/release/X.Y.Z` (X.Y.Z is the base
 version of the tag, so `0.5.0b2` and `0.5.0` both map to `release/0.5.0`) or
-on the main ref. For a final tag it also requires a prerelease tag of the same
-version that is listed on TestPyPI (`--skip-testpypi` turns that query off).
+on the main ref. For a final tag it also requires a release candidate tag
+`X.Y.ZrcN` of the same version on the history of the final tag, listed on
+TestPyPI (`--skip-testpypi` turns that query off). An alpha or a beta does not
+count.
 `--release-ref-prefix` changes the default prefix `origin/release/`. When the
 release branch does not exist (for example after it was deleted), only `main`
 is checked.
