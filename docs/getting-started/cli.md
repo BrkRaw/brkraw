@@ -103,6 +103,8 @@ brkraw convert /path/to/study \
 
 The sidecar content comes from the metadata spec (installed with
 `brkraw init --install-default`) plus the `sidecar` fields of a context map.
+When a sidecar has no metadata, `convert` logs why; see
+[Metadata](../cli/convert.md#metadata).
 
 ---
 

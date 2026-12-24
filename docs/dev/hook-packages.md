@@ -112,7 +112,7 @@ A `get_dataobj` override that does not declare `frame_range: True` no longer rec
 the hook return the full result, and slices that result on the frame axis itself (a tuple
 result is sliced element by element). The first such call per scan logs a debug line.
 Selecting still works, but the hook produces the whole series every time. This is a
-behaviour change for hook authors: a hook that used to receive the selection arguments
+behavior change for hook authors: a hook that used to receive the selection arguments
 no longer sees them. Declare the flag once the hook honors the arguments.
 
 A scan without a hook, and a hook without a `get_dataobj` override, need no flag: core

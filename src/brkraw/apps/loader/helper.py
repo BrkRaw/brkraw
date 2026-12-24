@@ -15,10 +15,13 @@ from typing import (
     Dict,
     Sequence,
     NamedTuple,
+    Set,
 )
 from pathlib import Path
 from warnings import warn
 import logging
+import os
+import posixpath
 
 import numpy as np
 from numpy.typing import NDArray
@@ -62,6 +65,9 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+# datasets already told that their subject type is assumed (once per process)
+_SUBJECT_TYPE_WARNED: Set[Tuple[str, str]] = set()
 
 __all__ = [
     "resolve_reco_id",
@@ -221,6 +227,7 @@ def _frame_scaling(
     cycle_index: Optional[int] = None,
     cycle_count: Optional[int] = None,
     full_frames: bool = False,
+    warn: bool = True,
 ) -> FrameScaling:
     """Decide and lay out VisuCoreDataSlope/VisuCoreDataOffs for convert() (BRK-0035, BRK-0036).
 
@@ -230,7 +237,8 @@ def _frame_scaling(
     slice-pack split and ``axis``/``frames`` selection as the data. The
     arrays broadcast against each pack's data. With ``full_frames`` every
     frame axis has its full size (not 1), so the arrays can be flattened like
-    data flattened by ``flatten_fg``.
+    data flattened by ``flatten_fg``. ``warn=False`` leaves out the warning
+    of "skip", for callers that only ask what convert() would do.
     """
     image_info = scan.image_info.get(reco_id)
     affine_info = scan.affine_info.get(reco_id)
@@ -260,11 +268,12 @@ def _frame_scaling(
                 getattr(scan, "scan_id", "?"), reco_id, name, vec.size, fg_ids,
             )
         if kind == "none":
-            logger.warning(
-                "scan %s reco %s: %s has %s values, which match neither the %s slice pack(s) nor a product of "
-                "the frame axes %s %s from the back; scaling not applied.",
-                getattr(scan, "scan_id", "?"), reco_id, name, vec.size, num_packs, fg_ids, fg_shape,
-            )
+            if warn:
+                logger.warning(
+                    "scan %s reco %s: %s has %s values, which match neither the %s slice pack(s) nor a product of "
+                    "the frame axes %s %s from the back; scaling not applied.",
+                    getattr(scan, "scan_id", "?"), reco_id, name, vec.size, num_packs, fg_ids, fg_shape,
+                )
             return FrameScaling("skip")
         kinds[name] = (kind, j)
     if not any(kind == "trailing" for kind, _ in kinds.values()):
@@ -419,6 +428,30 @@ def scale_frames(
     if frame_scaling.mode == "skip":
         return dataobjs, True  # header 1/0, data raw
     return dataobjs, False
+
+
+def _refuse_per_frame_scaling(scan: "ScanLoader", reco_id: int) -> None:
+    """Raise when slope or offset differs between frames of one slice position.
+
+    get_nifti1image applies one value per slice to the data as read, so a count
+    of values equal to the number of slices says nothing about their axis (for
+    example 5 slices x 5 maps with one value per map). The layout of
+    ``_frame_scaling``, as used by ``scale_frames``, decides.
+    """
+    try:
+        scaling = _frame_scaling(scan, reco_id, warn=False)
+    except KeyError:  # no such reco node, so no frame groups: the counts decide
+        return
+    if scaling.mode != "apply":
+        return
+    assert scaling.packs is not None
+    for i, name in enumerate(("VisuCoreDataSlope", "VisuCoreDataOffs")):
+        # axis 2 is the slice axis
+        if any(n > 1 for pair in scaling.packs for ax, n in enumerate(pair[i].shape) if ax != 2):
+            raise ValueError(
+                f"{name} differs per frame, which get_nifti1image cannot apply to the data as read; "
+                "use convert(), or pass the data of scale_frames() with scaling_applied=True."
+            )
 
 
 def _layout_warnings(scan: "ScanLoader", reco_id: int) -> None:
@@ -1102,6 +1135,24 @@ def get_dataobj(
     return tuple(slice_pack)
 
 
+def _warn_assumed_subject_type(scan: Any) -> None:
+    """Warn once per dataset that no subject type is recorded and one is assumed."""
+    root = getattr(getattr(scan, "fs", None), "root", None)
+    key = ("", "")
+    if root is not None:
+        # one root (folder or zip) can hold several studies: add the study folder
+        key = (os.path.abspath(root), posixpath.dirname(getattr(scan, "relroot", "")))
+    if key in _SUBJECT_TYPE_WARNED:
+        return
+    _SUBJECT_TYPE_WARNED.add(key)
+    logger.warning(
+        "No subject type is recorded in dataset %s; assuming %s. "
+        "Use --override-subject-type (API: override_subject_type) to change it.",
+        os.path.basename(key[0]) or "(unknown)",
+        affine_resolver.DEFAULT_SUBJECT_TYPE,
+    )
+
+
 def get_affine(
     self: "ScanLoader",
     reco_id: Optional[int] = None,
@@ -1123,6 +1174,10 @@ def get_affine(
     Overrides:
       - override_subject_type and override_subject_pose are only valid when space="subject_ras".
         Overrides are applied during wrapping to subject RAS.
+
+    A dataset that records no subject type is read as
+    ``affine_resolver.DEFAULT_SUBJECT_TYPE``; for "subject_ras" without a type
+    override this is logged once per dataset.
 
     Args:
         self: Scan or ScanLoader instance.
@@ -1180,6 +1235,8 @@ def get_affine(
         return _apply_affine_post_transform(result, kwargs=kwargs)
 
     # Step 2: wrap to subject RAS (optionally with override)
+    if not (override_subject_type or subj_type):
+        _warn_assumed_subject_type(self)
     use_type = override_subject_type or subj_type
     use_pose = override_subject_pose or subj_pose
 
@@ -1260,6 +1317,10 @@ def get_nifti1image(
     Returns:
         Output object(s) supporting to_filename(). Returns None when required
         metadata is unavailable.
+
+    Raises:
+        ValueError: ``scaling_applied`` is False, ``override_header`` gives no
+            ``slope_inter``, and the slope or offset differs per frame.
     """
     self = cast(ScanLoader, self)
 
@@ -1294,6 +1355,8 @@ def get_nifti1image(
         name="VisuCoreDataOffs",
         default=0.0,
     )
+    if not scaling_applied and (override_header or {}).get("slope_inter") is None:
+        _refuse_per_frame_scaling(self, reco_id)
     niiobjs = []
     for i, dataobj in enumerate(dataobjs):
         affine = affines[i]

@@ -163,6 +163,18 @@ nii = loader.convert(
 )
 ```
 
+Both are optional and valid only with `space="subject_ras"`; without them the
+recorded values are used. A dataset that records no subject type
+(ParaVision 5.1) is read as `DEFAULT_SUBJECT_TYPE`, which is `"Quadruped"`
+(brkraw 0.6.1 and 0.6.2b1 assumed `"Biped"`), and this is logged once per
+dataset:
+
+```python
+from brkraw.api import DEFAULT_SUBJECT_TYPE  # "Quadruped"
+```
+
+Pass `override_subject_type="Biped"` to get the earlier result.
+
 ### xyz_units / t_units
 
 ```python

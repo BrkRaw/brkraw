@@ -4,18 +4,36 @@ on:
   push:
     branches:
       - main
+      - "release/**"
       - "import/**"
   pull_request:
+    # labeled: adding `release` starts the full run.
+    # edited: a pull request moved to main gets the full run.
+    types: [opened, synchronize, reopened, labeled, edited]
   workflow_dispatch:
 
 jobs:
+  # The environments of this run are chosen in scripts/ci_stages.py only.
+  plan:
+    runs-on: ubuntu-22.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Choose the environments
+        id: matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: python3 scripts/ci_stages.py matrix >> "$GITHUB_OUTPUT"
+
   pytest:
+    needs: [plan]
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
-      matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]
-        pytest-version: ["7.4.*", "8.*"]
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python
@@ -70,3 +88,15 @@ jobs:
             echo "::error::Neither BRKRAW_GH_PAGES_DEPLOY_KEY nor BRKRAW_GH_PAGES_TOKEN is set; the Deploy Docs workflow would fail at release."
             exit 1
           fi
+
+  # The one name to watch: green only when every job of this run is green.
+  tests-ok:
+    if: ${{ always() }}
+    needs: [plan, pytest, build, main-final-only, docs-deploy-credentials]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the results of all jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci_stages.py gate

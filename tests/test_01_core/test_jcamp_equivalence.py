@@ -1,4 +1,4 @@
-"""Equivalence of the optimised JCAMP parser with the reference copy."""
+"""Equivalence of the optimized JCAMP parser with the reference copy."""
 import random
 from pathlib import Path
 

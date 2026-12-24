@@ -13,7 +13,7 @@ only final releases (see below).
    `X.Y.(Z-1)` tag. The owner may also name another earlier tag as the base
    (for example `release/0.5.0` from the tag `0.5.0b9`).
 2. Changes for that version reach the branch only by pull request.
-3. Open the release pull request labelled `release` with
+3. Open the release pull request labeled `release` with
    `scripts/release_pr.py --repo BrkRaw/brkraw --version X.Y.Z` (run it on the
    fork branch `release/X.Y.Z`; `--dry-run` prints the plan). It refreshes the
    contributors list, runs `scripts/release_prep.py` (version, `CITATION.cff`,
@@ -74,10 +74,33 @@ Prereleases (`aN`, `bN`, `rcN`) are tags on `release/X.Y.Z` and never reach
 
 ## Continuous integration
 
-CI runs on pull requests and on pushes to `main` and `import/**`. It is pinned
-to `ubuntu-22.04`, and the Python matrix follows `requires-python` (3.8 to 3.12
-for the 0.6 series). A pull request job builds the sdist and wheel and runs
-`twine check`. `docs-check.yml` is also pinned to `ubuntu-22.04`.
+CI (`ci.yml`) runs on pull requests, on pushes to `main`, `release/**` and
+`import/**`, and by hand. The test jobs are pinned to `ubuntu-22.04`, and the
+Python versions follow `requires-python` (3.8 to 3.12 for the 0.6 series).
+`scripts/ci_stages.py` chooses the test stage of a run:
+
+| Run | Test environments (Python, pytest) |
+| --- | --- |
+| Pull request into a branch other than `main`, without the `release` label | two: 3.8 with 7.4, and 3.12 with 8 |
+| Pull request into `main`, or labeled `release`; push; manual run | ten: 3.8 to 3.12, each with pytest 7.4 and 8 |
+
+Adding the `release` label, or moving a pull request to `main`, starts the full
+run. Watch the job `tests-ok`: it is green only when every job the run needs is
+green. A build job builds the sdist and wheel and runs `twine check`.
+`docs-check.yml` is also pinned to `ubuntu-22.04`.
+
+## Release page text
+
+`release.yml` publishes on the GitHub release page only the section of the
+released version, from its heading `# Release vX.Y.Z` (the tag, for example
+`# Release v0.6.2b2`) to the next `# Release v` heading, followed by a link to
+the full `RELEASE_NOTES.md` at that tag. The heading must be there:
+`scripts/release_notes_section.py` stops the job before the release is created
+when the section is missing or empty. To check it locally:
+
+```bash
+python3 scripts/release_notes_section.py --tag X.Y.Z
+```
 
 ## Docs deployment
 

@@ -280,7 +280,7 @@ is handled in that package alone.
 - `sidecar` is valid only on a `metadata_spec` entry with `mode: overlay`, and
   the only value is `only`. Any other category, a `replace` entry or another
   value is a validation error (same as an unknown `mode`).
-- Without the field, behaviour is unchanged.
+- Without the field, behavior is unchanged.
 - It applies to the sidecar written by `brkraw convert -c` (also with `-M`) and
   to `get_metadata(..., for_sidecar=True)`. A plain `get_metadata` call still
   returns the full merged spec (base plus every overlay), so converter hooks

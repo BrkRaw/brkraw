@@ -1,4 +1,4 @@
-"""CLI behaviour: init --yes and the shell file, params output, one scan-id rule
+"""CLI behavior: init --yes and the shell file, params output, one scan-id rule
 for session variables, session help, convert with several scans, top-level
 help wording (next steps, command table, descriptions) and the `-r` without
 `-s` message."""
