@@ -1,10 +1,10 @@
-# Release v0.6.2rc1
+# Release v0.6.2
 
 Date: 2026-12-24
 
-This is the release candidate of 0.6.2, published to TestPyPI. It contains
-everything in the betas b1, b2 and b3. The code is that of 0.6.2b3. If no
-problem is found, it becomes 0.6.2.
+This is the final release of 0.6.2, published to PyPI. It contains everything
+in the betas b1, b2 and b3 and in the release candidate rc1. The code is that
+of 0.6.2rc1.
 
 ## Changes since 0.6.1
 
