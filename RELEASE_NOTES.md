@@ -10,8 +10,9 @@ This is a beta of 0.6.2. It collects everything merged since 0.6.2b2.
 - `release.yml` and `publish.yml` are started from the released tag, so they run
   with that tag's workflow files and the GitHub release page of a version shows
   only that version's section of this file. The commands to run `release.yml` or
-  `publish.yml` again by hand now carry `--ref <version>`. See
-  `docs/dev/releasing.md`.
+  `publish.yml` again by hand now carry `--ref <version>`. The command to start
+  `release_on_merge.yml` by hand names the release branch with
+  `--ref release/<X.Y.Z>`. See `docs/dev/releasing.md`.
 
 # Release v0.6.2b2
 

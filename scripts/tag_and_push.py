@@ -20,8 +20,18 @@ INIT_PATH = REPO_ROOT / "src" / "brkraw" / "__init__.py"
 
 
 def get_version() -> str:
-    match = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", INIT_PATH.read_text(encoding="utf-8"))
+    try:
+        text = INIT_PATH.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return "<version>"
+    match = re.search(r"__version__\s*=\s*['\"]([^'\"]+)['\"]", text)
     return match.group(1) if match else "<version>"
+
+
+def release_branch(version: str) -> str:
+    """Return release/X.Y.Z for a final, a, b or rc version."""
+    match = re.fullmatch(r"(\d+\.\d+\.\d+)(?:(?:a|b|rc)\d+)?", version)
+    return "release/" + (match.group(1) if match else "<X.Y.Z>")
 
 
 def main() -> int:
@@ -32,7 +42,8 @@ def main() -> int:
         "label is merged with a merge commit.\n"
         "If that workflow skipped the tag (no label, or no PR found for the merge\n"
         "commit) and nothing else was merged since, start it by hand:\n"
-        f"  gh workflow run release_on_merge.yml --repo BrkRaw/brkraw -f tag={version} -f run_release=true\n"
+        "  gh workflow run release_on_merge.yml --repo BrkRaw/brkraw"
+        f" --ref {release_branch(version)} -f tag={version} -f run_release=true\n"
         "If the tag exists but the release failed:\n"
         f"  gh workflow run release.yml --repo BrkRaw/brkraw --ref {version} -f tag={version}",
         file=sys.stderr,

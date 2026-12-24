@@ -312,7 +312,11 @@ A release follows the `release/<version>` model described in
 
 If `Release On Merge` skipped the tag (no label, or no PR found for the merge
 commit) and nothing else was merged since, start it by hand:
-`gh workflow run release_on_merge.yml --repo BrkRaw/brkraw -f tag=<version> -f run_release=true`.
+`gh workflow run release_on_merge.yml --repo BrkRaw/brkraw --ref release/<X.Y.Z> -f tag=<version> -f run_release=true`.
+Keep `--ref release/<X.Y.Z>`, where X.Y.Z is the version without its `a`, `b`
+or `rc` part (for the beta `0.6.2b3` it is `release/0.6.2`): the workflow tags
+the tip of the branch it runs on, and without `--ref` that is `main`, where a
+prerelease stops with an error and a final version can be tagged by mistake.
 If the tag exists but a later step failed, run that workflow again with
 `gh workflow run release.yml --repo BrkRaw/brkraw --ref <version> -f tag=<version>` or
 `gh workflow run publish.yml --repo BrkRaw/brkraw --ref <version> -f target=pypi -f tag=<version>`.
