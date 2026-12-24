@@ -1,3 +1,19 @@
+# Release v0.6.2b3
+
+This is a beta of 0.6.2. It collects everything merged since 0.6.2b2.
+
+## Changes since 0.6.2b2
+
+- New `brkraw.api.converter_hook_name(scan, root=None)`: the name of the
+  converter hook brkraw uses for a scan, or None. It does not apply the hook or
+  change the scan. See `docs/api/hook.md`.
+- `release.yml` and `publish.yml` are started from the released tag, so they run
+  with that tag's workflow files and the GitHub release page of a version shows
+  only that version's section of this file. The commands to run `release.yml` or
+  `publish.yml` again by hand now carry `--ref <version>`. The command to start
+  `release_on_merge.yml` by hand names the release branch with
+  `--ref release/<X.Y.Z>`. See `docs/dev/releasing.md`.
+
 # Release v0.6.2b2
 
 This is a beta of 0.6.2. It collects everything merged since 0.6.2b1.
@@ -30,8 +46,10 @@ This is a beta of 0.6.2. It collects everything merged since 0.6.2b1.
   slices and 5 maps), values could be applied to slices. Use `convert()`, or
   pass the data of `scale_frames()` with `scaling_applied=True`.
 - An unchanged `config.yaml` is parsed once per process.
-- CI runs in two stages, and the GitHub release page of a version shows only
-  that version's section of this file. See `docs/dev/releasing.md`.
+- CI runs in two stages. The release workflow was changed to put only the
+  released version's section of this file on the GitHub release page. The page
+  of 0.6.2b2 itself did not get this, because its release ran with the older
+  workflow file on `main`. See `docs/dev/releasing.md`.
 - American spelling in the documentation, the source and the tests.
 
 # Release v0.6.2b1

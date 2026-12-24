@@ -157,4 +157,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ steps.manual.outputs.value || steps.version.outputs.value }}"
-          gh workflow run release.yml -f tag="$tag"
+          # --ref: without it GitHub runs the copy of release.yml on main, which
+          # can be older than the released branch.
+          gh workflow run release.yml --ref "$tag" -f tag="$tag"
