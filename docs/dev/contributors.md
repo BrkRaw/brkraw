@@ -27,9 +27,10 @@ This page is auto-generated from local git history.
 - Woomi Ban
 - Gabriel A. Devenyi
 - Jeremie Fouquet
+- SungHo Lee
 - Eugene Kim
 - Luis Concha
 - Michael Hanke
 - Joanes Grandjean
 
-Last updated: 2026-11-30
+Last updated: 2026-12-24

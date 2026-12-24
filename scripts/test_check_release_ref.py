@@ -45,10 +45,10 @@ def test_prerelease_on_release_branch_only(repo):
     assert ok and "origin/release/0.5.0" in msg
 
 
-def test_final_on_release_branch_with_prerelease(repo):
+def test_final_on_release_branch_with_release_candidate(repo):
     run(repo, "checkout", "-b", "release/0.5.0")
     commit(repo, "a")
-    run(repo, "tag", "0.5.0b1")
+    run(repo, "tag", "0.5.0rc1")
     commit(repo, "b")
     run(repo, "tag", "0.5.0")
     run(repo, "checkout", "main")
@@ -86,9 +86,38 @@ def test_prerelease_on_main_refused(repo):
 
 
 def test_final_on_main_accepted(repo):
-    run(repo, "tag", "0.5.0b1")
+    run(repo, "tag", "0.5.0rc1")
     commit(repo, "b")
     run(repo, "tag", "0.5.0")
     make_ref(repo, "refs/remotes/origin/main", "main")
     ok, msg = crr.check("0.5.0", "origin/main", True)
     assert ok and "origin/main" in msg
+
+
+def final_on_main(repo, *pres):
+    for name in pres:
+        run(repo, "tag", name)
+        commit(repo, "after-" + name)
+    run(repo, "tag", "0.5.0")
+    make_ref(repo, "refs/remotes/origin/main", "main")
+
+
+def test_final_after_beta_only_refused(repo):
+    final_on_main(repo, "0.5.0b1")
+    ok, msg = crr.check("0.5.0", "origin/main", True)
+    assert not ok and "0.5.0rcN" in msg
+
+
+def test_final_after_beta_and_rc_accepted(repo):
+    final_on_main(repo, "0.5.0b1", "0.5.0rc1")
+    ok, msg = crr.check("0.5.0", "origin/main", True)
+    assert ok and "0.5.0rc1" in msg
+
+
+@pytest.mark.parametrize("listed, accepted", [({"0.5.0b1"}, False), ({"0.5.0b1", "0.5.0rc1"}, True)])
+def test_final_needs_rc_listed_on_testpypi(repo, monkeypatch, listed, accepted):
+    final_on_main(repo, "0.5.0b1", "0.5.0rc1")
+    monkeypatch.setattr(crr, "testpypi_versions", lambda project: listed)
+    ok, msg = crr.check("0.5.0", "origin/main", False, project="brkraw")
+    assert ok is accepted, msg
+    assert "0.5.0rc" in msg
